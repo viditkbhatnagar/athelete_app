@@ -3,7 +3,7 @@ import { CustomToneMapping, PCFShadowMap, PerspectiveCamera, Scene, ShaderChunk,
 import { loadBody } from './figure.js';
 import { V } from './body.js';
 import { buildCourt } from './court.js';
-import { smoothShadows } from './light.js';
+import { lightOf, smoothShadows } from './light.js';
 import { at, dribble } from './flight.js';
 import { mark, patch, shade, tennisBall, Trail } from './kit.js';
 import { Person } from './person.js';
@@ -28,6 +28,12 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v)),
   },
   /* when the ball leaves the hand before a serve, and before the first ball of a warm-up rally */
   TOSS = { serve: 0.92, forehand: 0.44 };
+/* what he can wear */
+export const KIT = {
+  white: { name: 'White', shirt: '#ecebe6', trim: '#24344f', shorts: '#1d2736' },
+  black: { name: 'Black', shirt: '#17191d', trim: '#17191d', shorts: '#d6d2c7', shoes: '#4a4a4c' },
+  blue: { name: 'Blue', shirt: '#2f6fa8', trim: '#e8e8e4', shorts: '#20242c' },
+};
 export const VIEWS = { court: 'Court', behind: 'Behind', side: 'Side', close: 'Close', eyes: 'Your eyes' };
 
 export class Stage {
@@ -44,39 +50,48 @@ export class Stage {
     this.pad = { top: 0, right: 0, bottom: 0 }; // what the controls cover, in dots of the page
     this.eye = null;
   }
-  /* the player, the court and the light of one session */
-  async set(list, { height = 1.83, left = false, hour = 19, month = 11, ground = 'home', at: from = 'replay/' } = {}) {
+  /* the player, the court and the light of one session. What is already there and would come out the same is kept */
+  async set(list, { height = 1.83, left = false, hour = 19, month = 11, ground = 'home', kit = 'white', at: from = 'replay/' } = {}) {
     this.body ||= await loadBody(from);
-    this.clear();
+    const where = [ground, lightOf(hour, month)].join('|'),
+      who = [height, left, kit].join('|');
+    if (this.where !== where) {
+      this.clear();
+      this.scene = new Scene();
+      this.court = buildCourt(this.scene, this.gl, { hour, month, ground, small: this.small });
+      this.gl.toneMappingExposure = this.court.dark ? 1.15 : 1.1;
+      this.dark = shade();
+      this.ball = tennisBall();
+      this.under = patch(this.dark);
+      this.trail = new Trail(this.scene);
+      this.marks = { me: mark('#ffffff'), opp: mark('#ffd166') };
+      this.scene.add(this.ball, this.under.mesh, this.marks.me, this.marks.opp);
+      this.where = where;
+      this.who = null;
+    }
+    if (this.who !== who) {
+      for (const p of [this.me, this.opp]) p?.remove();
+      this.me = new Person(this.scene, this.body, {
+        height,
+        left,
+        looks: KIT[kit] || KIT.white,
+        frame: '#1f2329',
+        grip: '#e0472e',
+        shade: this.dark,
+        wears: true,
+      });
+      this.opp = new Person(this.scene, this.body, {
+        height: 1.85,
+        far: true,
+        looks: { skin: '#d9ddcf', shirt: '#33506b', trim: '#33506b', shorts: '#d9d8d2', hair: '#e8c8a0' },
+        frame: '#e8e8e4',
+        grip: '#2b6fb3',
+        shade: this.dark,
+      });
+      this.who = who;
+    }
     this.list = list;
     this.o = { height, left };
-    this.scene = new Scene();
-    this.court = buildCourt(this.scene, this.gl, { hour, month, ground, small: this.small });
-    this.gl.toneMappingExposure = this.court.dark ? 1.15 : 1.1;
-    const dark = shade();
-    this.me = new Person(this.scene, this.body, {
-      height,
-      left,
-      looks: { shirt: '#ecebe6', trim: '#24344f', shorts: '#1d2736' },
-      frame: '#1f2329',
-      grip: '#e0472e',
-      shade: dark,
-      wears: true,
-    });
-    this.opp = new Person(this.scene, this.body, {
-      height: 1.85,
-      far: true,
-      looks: { skin: '#d9ddcf', shirt: '#33506b', trim: '#33506b', shorts: '#d9d8d2', hair: '#e8c8a0' },
-      frame: '#e8e8e4',
-      grip: '#2b6fb3',
-      shade: dark,
-    });
-    this.ball = tennisBall();
-    this.under = patch(dark);
-    this.scene.add(this.ball, this.under.mesh);
-    this.trail = new Trail(this.scene);
-    this.marks = { me: mark('#ffffff'), opp: mark('#ffd166') };
-    this.scene.add(this.marks.me, this.marks.opp);
     this.rallies = new Map();
     this.now = null;
     this.eye = null;
@@ -342,7 +357,7 @@ export class Stage {
         }
     });
     this.court?.sky.env.dispose();
-    this.scene = this.court = null;
+    this.scene = this.court = this.where = this.who = null;
   }
   dispose() {
     this.clear();

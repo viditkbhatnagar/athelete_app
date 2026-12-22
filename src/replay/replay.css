@@ -413,6 +413,22 @@ html:has(#replay[open]) {
 .rp-form .stack {
   flex-direction: column;
 }
+.rp-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 22px;
+}
+.rp-tall {
+  display: grid;
+  gap: 7px;
+  font-size: 14px;
+  color: var(--soft);
+}
+.rp-form .rp-tall input {
+  width: 92px;
+  font-size: 15px;
+  color: #fff;
+}
 .rp-form table {
   border-collapse: collapse;
   width: 100%;

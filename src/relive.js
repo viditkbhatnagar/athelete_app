@@ -47,7 +47,7 @@ function toReplay(D, s) {
     shots: s.shots || Math.max(1, Math.round((rate * s.min) / 60)),
     about: !s.shots,
     min: s.min,
-    height: !S.sample && size > 120 && size < 220 ? size / 100 : null,
+    height: !S.sample && size > 120 && size < 220 ? size : null,
     hour: s.at / 60,
     month: +s.d.slice(5, 7) - 1,
     sum: sumOf(s),

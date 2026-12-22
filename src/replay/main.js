@@ -2,7 +2,7 @@
 import css from './replay.css';
 import { GROUND } from './court.js';
 import { NAMES, shotList, USUAL } from './rally.js';
-import { Stage, VIEWS } from './stage.js';
+import { KIT, Stage, VIEWS } from './stage.js';
 import { Sound } from './sound.js';
 
 const GROUPS = {
@@ -39,7 +39,15 @@ const GROUPS = {
 export function open(box, o) {
   const small = Math.min(screen.width, screen.height) < 700,
     sessions = o.sessions,
-    choice = { hand: 'right', ground: 'home', ...o.set, mix: { ...USUAL.mix, ...o.set?.mix }, kmh: { ...USUAL.kmh, ...o.set?.kmh } },
+    choice = {
+      hand: 'right',
+      height: null,
+      kit: 'white',
+      ground: 'home',
+      ...o.set,
+      mix: { ...USUAL.mix, ...o.set?.mix },
+      kmh: { ...USUAL.kmh, ...o.set?.kmh },
+    },
     state = { rally: 0, t: 0, n: 1, playing: false, rate: 1, only: null, again: false, view: 'court', closed: false, until: 0 };
   let s, list, shots, stage, sound;
   if (!document.getElementById('rp-css')) {
@@ -115,8 +123,9 @@ export function open(box, o) {
       stage.view = state.view;
     }
     await stage.set(list, {
-      height: s.height || 1.8,
+      height: (choice.height || s.height || 180) / 100,
       left: choice.hand === 'left',
+      kit: choice.kit,
       hour: s.hour,
       month: s.month,
       ground: choice.ground,
@@ -337,7 +346,11 @@ export function open(box, o) {
       const row = (k, n) =>
         `<tr><th scope="row">${n}</th><td><input inputmode="decimal" data-mix="${k}" value="${choice.mix[k]}" aria-label="${n}, share in percent"></td><td><input inputmode="numeric" data-kmh="${k}" value="${choice.kmh[k]}" aria-label="${n}, speed in km/h"></td></tr>`;
       side.innerHTML = `<form class="rp-form"><h2>Your game</h2><p>SwingVision’s free app gives the total for a session, not each shot. Set how your shots usually divide up and how fast they are, and every session follows it.</p>
-        <fieldset><legend>Racket hand</legend><div class="rp-seg">${['right', 'left'].map(h => `<button type="button" data-hand="${h}" aria-pressed="${choice.hand === h}">${h === 'right' ? 'Right' : 'Left'}</button>`).join('')}</div></fieldset>
+        <div class="rp-row"><fieldset><legend>Racket hand</legend><div class="rp-seg">${['right', 'left'].map(h => `<button type="button" data-hand="${h}" aria-pressed="${choice.hand === h}">${h === 'right' ? 'Right' : 'Left'}</button>`).join('')}</div></fieldset>
+        <label class="rp-tall">Height, cm<input inputmode="numeric" data-tall value="${Math.round(choice.height || s.height || 180)}"></label></div>
+        <fieldset><legend>Shirt</legend><div class="rp-seg">${Object.entries(KIT)
+          .map(([k, x]) => `<button type="button" data-kit="${k}" aria-pressed="${choice.kit === k}">${x.name}</button>`)
+          .join('')}</div></fieldset>
         <table><thead><tr><th scope="col">Shot</th><th scope="col">Share, %</th><th scope="col">Speed, km/h</th></tr></thead><tbody>${Object.entries(
           NAMES,
         )
@@ -356,7 +369,14 @@ export function open(box, o) {
   const changed = () => {
     clearTimeout(later);
     later = setTimeout(() => {
-      o.save?.({ hand: choice.hand, ground: choice.ground, mix: { ...choice.mix }, kmh: { ...choice.kmh } });
+      o.save?.({
+        hand: choice.hand,
+        height: choice.height,
+        kit: choice.kit,
+        ground: choice.ground,
+        mix: { ...choice.mix },
+        kmh: { ...choice.kmh },
+      });
       const n = state.n;
       take(s.id, n);
     }, 500);
@@ -402,8 +422,9 @@ export function open(box, o) {
       panel('list');
       const q = queue();
       if (state.only && !q.some(x => x.n === state.n)) show((q.find(x => x.n > state.n) || q[0]).n, { play: state.playing });
-    } else if (d.hand || d.ground) {
+    } else if (d.hand || d.ground || d.kit) {
       if (d.hand) choice.hand = d.hand;
+      else if (d.kit) choice.kit = d.kit;
       else choice.ground = d.ground;
       for (const x of b.parentNode.children) x.setAttribute('aria-pressed', x === b);
       changed();
@@ -424,6 +445,13 @@ export function open(box, o) {
       let n = +t.value;
       if (state.only) n = queue().reduce((a, x) => (Math.abs(x.n - n) < Math.abs(a - n) ? x.n : a), queue()[0].n);
       show(n);
+    } else if ('tall' in t.dataset) {
+      const v = Math.round(parseFloat(t.value.replace(',', '.'))),
+        ok = v >= 130 && v <= 220;
+      t.toggleAttribute('aria-invalid', !ok);
+      if (!ok) return;
+      choice.height = v;
+      changed();
     } else if (t.dataset.mix || t.dataset.kmh) {
       const v = parseFloat(t.value.replace(',', '.')),
         k = t.dataset.mix || t.dataset.kmh,
