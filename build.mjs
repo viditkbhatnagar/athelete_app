@@ -2,7 +2,7 @@
 import { cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { verdict } from './tools/coach.mjs';
+import { verdict } from './src/replay/verdict.js';
 
 const at = path => new URL(path, import.meta.url);
 const read = name => readFileSync(at(`src/${name}`), 'utf8').trimEnd();

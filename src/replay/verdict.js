@@ -1,8 +1,8 @@
 // What the shot coach says about every filmed shot, summed up for the Tennis screen. Worked out while the page is built, so that the card
 // and the coach in the replay can never disagree.
-import { advise } from '../src/replay/coach.js';
-import { filmList, relive } from '../src/replay/film.js';
-import { Track } from '../src/replay/track.js';
+import { advise } from './coach.js';
+import { filmList, relive } from './film.js';
+import { Track } from './track.js';
 
 const mean = l => l.reduce((a, b) => a + b, 0) / (l.length || 1),
   r2 = v => Math.round(v * 100) / 100,
@@ -67,7 +67,7 @@ export function verdict() {
     ]),
   };
 }
-if (process.argv[1]?.endsWith('coach.mjs')) {
+if (process.argv[1]?.endsWith('verdict.js')) {
   const v = verdict();
   console.log(JSON.stringify({ ...v, spots: v.spots.length }, null, 1));
 }

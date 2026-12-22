@@ -159,13 +159,13 @@ It is insight only, not medical advice. A card without data is left out rather t
 | `src/screens.js`, `src/tennis.js` | The screens |
 | `src/fill.js` | Setup > Tennis history |
 | `src/relive.js` | The play buttons |
-| `src/replay/` | The 3D replay, fetched only when a session is opened: `flight.js` the ball, `rally.js` the shots and rallies, `strokes.js` how each shot is played, `track.js` the footsteps, `court.js` and `place.js` the courts and what stands round them, `light.js` the sky and the lamps, `film.js` the rallies from the video, `coach.js` the shot coach, `stage.js` the cameras, `main.js` the player's window |
+| `src/replay/` | The 3D replay, fetched only when a session is opened: `flight.js` the ball, `rally.js` the shots and rallies, `strokes.js` how each shot is played, `track.js` the footsteps, `court.js` and `place.js` the courts and what stands round them, `light.js` the sky and the lamps, `film.js` the rallies from the video, `coach.js` the shot coach and `verdict.js` its summary, `stage.js` the cameras, `main.js` the player's window |
 | `src/filters.js`, `src/periods.js` | Filters, and the screens over a longer stretch |
 | `src/pickup.js` | The key, the private store and daily pickup |
 | `src/tables.js` | The two tables |
 | `src/app.js` | Start screen, loading, setup |
 | `api/`, `lib/` | The receiver, the private store and the key check, on Vercel |
 | `build.mjs` | Puts it all into one page |
-| `tools/` | The made-up athlete, the public tennis file, a local server, the player model, the coach's summary |
+| `tools/` | The made-up athlete, the public tennis file, a local server, the player model |
 
 Credits: [photos](public/photos/CREDITS.md), [player model and 3D](public/replay/CREDITS.md).
