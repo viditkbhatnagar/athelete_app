@@ -204,6 +204,7 @@ const BLANK = {
   food: { protein: 0, carbs: 0, fat: 0, kcal: 0 },
   notes: [],
   sync: null,
+  wiped: 0,
   skip: false,
 };
 /* shown only beside the made-up sample athlete */
@@ -404,14 +405,16 @@ async function pullSummary() {
   disk.set('hist', S.hist);
   return true;
 }
-async function wipe() {
-  await disk.del('data');
-  await disk.del('hist');
-  await disk.del('swing');
+/* deleting clears this device and the account; the note left in the settings tells every other device to clear its copy too */
+async function forget() {
+  for (const k of ['data', 'hist', 'swing']) await disk.del(k);
   S.data = null;
   S.swing = null;
   S.hist = [];
   _D = null;
+}
+async function wipe() {
+  await forget();
   if (cloud.state === 'on') {
     const m = (await cloud.doc('summary').get()).data();
     for (const n of ['summary', 'brief', 'hist', 'swing', ...Array.from({ length: m?.parts || 0 }, (_, i) => `part-${m.gen}-${i}`)])

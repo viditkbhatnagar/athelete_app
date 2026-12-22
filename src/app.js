@@ -403,7 +403,7 @@ function importFile(file, routes = []) {
     history.replaceState(null, '', '#today');
     render();
     scrollTo(0, 0);
-    const got = `${plural(dn(d.end) - dn(d.start) + 1, 'day')} and ${plural(d.sessions.length, 'workout')} are in.`;
+    const got = `${plural(dn(d.end) - dn(d.start) + 1, 'day')} and ${plural(D().ses.filter(x => !x.sv).length, 'workout')} are in.`;
     if (cloud.state === 'wait') await Promise.race([booted, wait(4000)]);
     if (S.set.sync !== null || cloud.state !== 'on') {
       load.close();
@@ -568,7 +568,7 @@ function drawSetup() {
       '',
     )}</div><form class="add" data-add="checks"><label class="fld">Add your own<input id="add-checks" maxlength="60" autocomplete="off"></label><button class="btn q s" style="justify-self:start">Add</button></form></section>
   ${can('food') ? `<section class="sec" id="sec-food"><h3>Food targets, per day</h3><div class="two">${f('food.protein', 'Protein, g', 'inputmode="numeric"')}${f('food.carbs', 'Carbs, g', 'inputmode="numeric"')}</div><div class="two">${f('food.fat', 'Fat, g', 'inputmode="numeric"')}${f('food.kcal', 'Calories, kcal', 'inputmode="numeric"')}</div></section>` : ''}
-  <section class="sec" id="sec-data" style="border:0;padding-bottom:40px"><h3>Your data</h3><p class="fine">${mine() ? `Export from ${dFull(dn(S.data.end))}, ${plural(S.data.sessions.length, 'workout')}.` : 'No export loaded.'} Your setup choices are saved ${cloud.state === 'on' ? 'privately in your Claude account' : 'in this browser'}.</p><div class="do"><button type="button" class="btn s" data-do="load">${mine() ? 'Load a newer export' : 'Choose export.zip'}</button></div>${mine() ? `<label class="li"><span class="x">Show my numbers on all my devices<small>${cloud.state === 'on' ? 'Keeps the daily summary in this page’s private storage in your Claude account. The export is never saved, and routes are outlines without coordinates. Claude can read it when you ask for coaching.' : 'Needs a signed-in Claude account, which this view doesn’t have.'}</small></span><input type="checkbox" class="sw" data-sync ${s.sync ? 'checked' : ''} ${cloud.state === 'on' ? '' : 'disabled'}></label><p class="fine" id="copymsg" aria-live="polite">A copy puts your numbers, goals and plan in one small file. Open it in this dashboard on another device or web address to carry on there.</p><div class="do"><button type="button" class="btn q s" data-do="copy">Save a copy</button><button type="button" class="btn q s" data-do="wipe">Delete my health data</button></div>` : ''}</section>`;
+  <section class="sec" id="sec-data" style="border:0;padding-bottom:40px"><h3>Your data</h3><p class="fine">${mine() ? `Export from ${dFull(dn(S.data.end))}, ${plural(D().ses.filter(x => !x.sv).length, 'workout')}.` : 'No export loaded.'} Your setup choices are saved ${cloud.state === 'on' ? 'privately in your Claude account' : 'in this browser'}.</p><div class="do"><button type="button" class="btn s" data-do="load">${mine() ? 'Load a newer export' : 'Choose export.zip'}</button></div>${mine() ? `${window.claude ? `<label class="li"><span class="x">Show my numbers on all my devices<small>${cloud.state === 'on' ? 'Keeps the daily summary in this page’s private storage in your Claude account. The export is never saved, and routes are outlines without coordinates. Claude can read it when you ask for coaching.' : 'Needs a signed-in Claude account, which this view doesn’t have.'}</small></span><input type="checkbox" class="sw" data-sync ${s.sync ? 'checked' : ''} ${cloud.state === 'on' ? '' : 'disabled'}></label>` : ''}<p class="fine" id="copymsg" aria-live="polite">A copy puts your numbers, goals and plan in one small file. Open it in this dashboard on another device or web address to carry on there.</p><div class="do"><button type="button" class="btn q s" data-do="copy">Save a copy</button><button type="button" class="btn q s" data-do="wipe">Delete my health data</button></div>` : ''}</section>`;
   if (S.pub) for (const k of ['tabs', 'you', 'goals', 'races', 'week', 'checks']) $('#sec-' + k, setup).remove();
   if (S.pub) return;
   const wh = $('[data-f=weekH]', setup);
@@ -745,13 +745,14 @@ document.addEventListener('click', async e => {
   else if (k === 'wipe') {
     if (b.dataset.sure) {
       b.disabled = true;
+      S.set.sync = null;
+      S.set.wiped = Date.now();
+      keep();
       try {
         await wipe();
       } catch (er) {
         /* local copy is gone either way */
       }
-      S.set.sync = null;
-      keep();
       setup.close();
       render();
     } else {
@@ -797,6 +798,7 @@ let booted;
         if (sn.exists && r.at > S.set.at) {
           S.set = { ...BLANK, ...JSON.parse(JSON.stringify(r)) };
           disk.set('settings', S.set);
+          if (mine() && S.set.wiped > (S.data.at || 0)) forget().then(() => render());
           if (setup.open) drawSetup();
           applyLook();
           if (S.data) redo();
@@ -812,12 +814,10 @@ let booted;
   });
   cloud.doc('swing').onSnapshot(
     sn => {
-      const r = sn.data(),
-        have = S.swing?.at || 0;
-      if (r && r.at > have) {
-        setSwing(JSON.parse(r.s), r.at);
-        if (mine() && !load.open) redo();
-      } else if (!sn.metadata.fromCache && S.set.sync && have > (r?.at || 0)) cloud.save('swing', packed());
+      const r = sn.data();
+      if (!r || r.at <= (S.swing?.at || 0)) return;
+      setSwing(JSON.parse(r.s), r.at);
+      if (mine() && !load.open) redo();
     },
     () => {},
   );
@@ -845,6 +845,7 @@ let booted;
       if (!S.data) drawStart();
       if (S.set.sync && mine() && (!m || m.at < S.data.at)) share();
     }
+    if (S.set.sync && S.swing && ((await cloud.doc('swing').get()).data()?.at || 0) < S.swing.at) cloud.save('swing', packed());
   } catch (e) {
     if (!S.data) drawStart();
   }
