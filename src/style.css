@@ -145,6 +145,7 @@ body {
   --swim: var(--data);
   --lift: var(--data);
   --walk: var(--data);
+  --tennis: var(--data);
   --other: var(--data);
   --protein: var(--data);
   --carbs: var(--data);
@@ -162,6 +163,7 @@ body[data-look='color'] {
   --swim: #4cc9f0;
   --lift: #b39dff;
   --walk: #d7e3ec;
+  --tennis: #c6f135;
   --other: #a9b7c2;
   --protein: #ff9f43;
   --carbs: #ffd166;
@@ -191,6 +193,9 @@ body[data-look='color'] {
 }
 .m-walk {
   --c: var(--walk);
+}
+.m-tennis {
+  --c: var(--tennis);
 }
 .m-other {
   --c: var(--other);

@@ -99,6 +99,7 @@ const IC = {
   swim: '<path d="M2.500 9.500c2.400 0 2.400-1.700 4.800-1.700s2.400 1.700 4.700 1.700 2.400-1.700 4.800-1.700 2.400 1.700 4.700 1.700M2.500 15.500c2.400 0 2.400-1.700 4.800-1.700s2.400 1.700 4.700 1.700 2.400-1.700 4.800-1.700 2.400 1.700 4.700 1.700"/>',
   lift: '<path d="M3 9.500v5M6.200 6.800v10.400M17.800 6.800v10.400M21 9.500v5M6.200 12h11.600"/>',
   walk: '<circle cx="12.800" cy="4.300" r="1.800"/><path d="m12.500 8.200-1.300 5.300 3.300 3.200 1 4.300M11.200 13.500l-1.500 4-2.700 3.300M12.500 8.200 9 10l-1 3M12.500 8.200l2.700 3.300 2.800.8"/>',
+  tennis: '<circle cx="12" cy="12" r="9"/><path d="M5.640 5.640a9 9 0 0 1 0 12.720M18.360 5.640a9 9 0 0 0 0 12.720"/>',
   other: '<path d="M2.500 12h4l2.800-6.500 4.400 13L16.500 12h5"/>',
   watch: '<rect x="6.500" y="6" width="11" height="12" rx="3.500"/><path d="M9 6l.7-3.500h4.600L15 6M9 18l.7 3.500h4.600L15 18"/>',
   phone: '<rect x="7" y="2.500" width="10" height="19" rx="2.800"/><path d="M11 18.500h2"/>',
@@ -114,6 +115,7 @@ const SPORT = {
   Cycling: ['Ride', 'bike'],
   HandCycling: ['Hand cycle', 'bike'],
   Swimming: ['Swim', 'swim'],
+  Tennis: ['Tennis', 'tennis'],
   TraditionalStrengthTraining: ['Strength', 'lift'],
   FunctionalStrengthTraining: ['Functional strength', 'lift'],
   CoreTraining: ['Core', 'lift'],
@@ -128,7 +130,9 @@ const SPORT = {
   CardioDance: ['Dance', 'other'],
   SocialDance: ['Dance', 'other'],
 };
-const GROUP = { run: 'Running', bike: 'Cycling', swim: 'Swimming', lift: 'Strength', walk: 'Walking', other: 'Other' };
+const GROUP = { run: 'Running', bike: 'Cycling', swim: 'Swimming', tennis: 'Tennis', lift: 'Strength', walk: 'Walking', other: 'Other' };
+/* sports where distance leads. Metres covered on a tennis court are worth showing, but they have no pace */
+const travels = s => !!s.km && /^(run|bike|swim|walk)$/.test(s.g);
 const groupOf = ty => (SPORT[ty] || [0, 'other'])[1];
 const sportName = (ty, indoor) => {
   const n = (SPORT[ty] || [ty.replace(/([a-z])([A-Z])/g, (m, a, b) => a + ' ' + b.toLowerCase()) || 'Workout'])[0];
@@ -626,7 +630,7 @@ const wt = v => (eff().kg === 'lb' ? one(v * 2.20462) + ' lb' : one(v) + ' kg'),
 const paceOf = (sec, km) => mmss(sec / (km * U().k)) + ' /' + U().n,
   speedOf = (sec, km) => one((km * U().k) / (sec / 3600)) + ' ' + U().n + '/h';
 const effort = s =>
-  s.km ? (s.g === 'bike' ? speedOf(s.s, s.km) : s.g === 'swim' ? mmss(s.s / (s.km * 10)) + ' /100 m' : paceOf(s.s, s.km)) : null;
+  travels(s) ? (s.g === 'bike' ? speedOf(s.s, s.km) : s.g === 'swim' ? mmss(s.s / (s.km * 10)) + ' /100 m' : paceOf(s.s, s.km)) : null;
 
 /* a plain-text summary the person can hand to Claude */
 function brief(D) {
@@ -680,7 +684,7 @@ function brief(D) {
   o.push('Latest sessions:');
   for (const s of D.ses.slice(-14))
     o.push(
-      `- ${D.day(s.i)}: ${s.nm}, ${hm(s.min)}${s.km ? `, ${dist(s.km)}, ${effort(s)}` : ''}${s.hr ? `, average heart rate ${s.hr}, peak ${s.mx}` : ''}${s.ef ? `, effort ${s.ef}/10` : ''}`,
+      `- ${D.day(s.i)}: ${s.nm}, ${hm(s.min)}${s.km ? `, ${dist(s.km)}` : ''}${travels(s) ? `, ${effort(s)}` : ''}${s.hr ? `, average heart rate ${s.hr}, peak ${s.mx}` : ''}${s.ef ? `, effort ${s.ef}/10` : ''}`,
     );
   for (const [k, n] of [
     [1, '1 km'],

@@ -178,7 +178,7 @@ function sesRow(s, D, btn = true) {
   const e = h(
     btn ? 'button' : 'div',
     `ses m-${s.g}`,
-    `<span class="av">${ic(s.g)}</span><span class="n">${esc(s.nm)}</span><span class="r">${s.km ? dist(s.km) : hm(s.min)}</span><span class="d">${D.day(s.i)}, ${clock(s.at)}</span><span class="r d">${s.km ? hm(s.min) : s.hr ? s.hr + ' bpm' : ''}</span>`,
+    `<span class="av">${ic(s.g)}</span><span class="n">${esc(s.nm)}</span><span class="r">${travels(s) ? dist(s.km) : hm(s.min)}</span><span class="d">${D.day(s.i)}, ${clock(s.at)}</span><span class="r d">${travels(s) ? hm(s.min) : s.hr ? s.hr + ' bpm' : ''}</span>`,
   );
   if (btn) {
     e.type = 'button';
@@ -333,13 +333,13 @@ const SCR = {
           title: 'Last workout',
           m: s.g,
           tag: D.when(s.i).replace(/^./, x => x.toUpperCase()),
-          big: s.km ? num(s.km * U().k, s.km > 20 ? 'one' : 'two', U().n) : num(s.min, 'hm'),
+          big: travels(s) ? num(s.km * U().k, s.km > 20 ? 'one' : 'two', U().n) : num(s.min, 'hm'),
           sub: `${s.nm}, ${dDay(D.s0 + s.i)} at ${clock(s.at)}`,
           src:
             (D.d.sources[0]?.kind === 'watch' ? WATCH : 'Apple Health') + (c?.xy ? '. Route shown without its first and last 500 m' : ''),
           body: [
             tiles([
-              ['Time', hm(s.min)],
+              travels(s) ? ['Time', hm(s.min)] : ['Distance', s.km ? dist(s.km) : null],
               [s.g === 'bike' ? 'Speed' : 'Pace', effort(s)],
               ['Average heart rate', s.hr],
               ['Active energy', s.kcal ? int(s.kcal) + ' kcal' : null],
@@ -848,7 +848,7 @@ const SCR = {
           .reverse()
           .map(
             x =>
-              `<option value="${x.id}" ${x === s ? 'selected' : ''}>${esc(`${D.day(x.i)}, ${x.nm}${x.km ? ', ' + dist(x.km) : ''}`)}</option>`,
+              `<option value="${x.id}" ${x === s ? 'selected' : ''}>${esc(`${D.day(x.i)}, ${x.nm}, ${travels(x) ? dist(x.km) : hm(x.min)}`)}</option>`,
           )
           .join(
             '',
@@ -979,7 +979,7 @@ const SCR = {
     return {
       side,
       say: [
-        `${s.nm}${s.km ? ', ' + dist(s.km) : ', ' + hm(s.min)}.`,
+        `${s.nm}, ${travels(s) ? dist(s.km) : hm(s.min)}.`,
         dr
           ? Math.abs(dr.pct) < 5
             ? 'Heart rate held steady.'
@@ -1417,11 +1417,11 @@ const SCR = {
           title: top ? 'Race of the year' : 'Hardest recent session',
           m: star.g,
           tag: D.day(star.i),
-          big: star.km ? num(star.km * U().k, 'one', U().n) : num(star.min, 'hm'),
+          big: travels(star) ? num(star.km * U().k, 'one', U().n) : num(star.min, 'hm'),
           sub: top ? top.r.name : `${star.nm}. Races you add show here once you’ve run them`,
           body: [
             tiles([
-              ['Time', mmss(star.s)],
+              travels(star) ? ['Time', mmss(star.s)] : ['Distance', star.km ? dist(star.km) : null],
               [star.g === 'bike' ? 'Speed' : 'Pace', effort(star)],
               ['Average heart rate', star.hr],
               ['Peak', star.mx],
@@ -1595,9 +1595,11 @@ const SCR = {
                 ? 'bike'
                 : /swim/i.test(v[0])
                   ? 'swim'
-                  : /strength|lift|gym|core/i.test(v[0])
-                    ? 'lift'
-                    : 'other',
+                  : /tennis/i.test(v[0])
+                    ? 'tennis'
+                    : /strength|lift|gym|core/i.test(v[0])
+                      ? 'lift'
+                      : 'other',
           }),
         ),
       ni = E.notes.map(x => push({ kind: 'note', title: 'Note', sub: x }));
@@ -1906,7 +1908,7 @@ function raceForm() {
   const f = h(
     'form',
     'add',
-    '<label class="fld">Race<input id="rname" required maxlength="60" autocomplete="off"></label><div class="two"><label class="fld">Date<input id="rdate" type="date" required></label><label class="fld">Sport<select id="rsport"><option value="run">Run</option><option value="bike">Ride</option><option value="swim">Swim</option><option value="other">Other</option></select></label></div><div class="two"><label class="fld"><span>Distance, ' +
+    '<label class="fld">Race<input id="rname" required maxlength="60" autocomplete="off"></label><div class="two"><label class="fld">Date<input id="rdate" type="date" required></label><label class="fld">Sport<select id="rsport"><option value="run">Run</option><option value="bike">Ride</option><option value="swim">Swim</option><option value="tennis">Tennis</option><option value="other">Other</option></select></label></div><div class="two"><label class="fld"><span>Distance, ' +
       U().n +
       '</span><input id="rkm" inputmode="decimal" autocomplete="off"></label><label class="fld">Goal, h:mm:ss<input id="rgoal" autocomplete="off"></label></div><button class="btn" style="justify-self:start">Add race</button>',
   );

@@ -8,7 +8,7 @@
     "start": "node build.mjs && node tools/serve.mjs",
     "sample": "node tools/make-sample.mjs",
     "test": "node --test test/*.test.mjs",
-    "format": "npx prettier@3 --write \"**/*.{js,mjs,css,json,md}\""
+    "format": "npx prettier@3 --write \"**/*.{js,mjs,css}\""
   },
   "engines": {
     "node": ">=22"
