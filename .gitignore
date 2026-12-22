@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.vercel/
+.DS_Store
+
+# health data never belongs in this repo
+export.zip
+export.xml
+apple_health_export/
+private/
+*-copy-*.json
