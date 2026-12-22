@@ -228,6 +228,7 @@ const DEMO = {
 const S = {
   data: null,
   sample: false,
+  pub: null, // set while the page shows the tennis its owner made public
   set: { ...BLANK },
   own: null,
   ticks: {},
@@ -240,6 +241,7 @@ const S = {
   busy: null,
   cloudNote: '',
 };
+const mine = () => !!S.data && !S.sample && !S.pub;
 function eff() {
   // what the screens use: your choices, with the demo ones filled in only in sample mode
   if (!S.sample) return S.set;
@@ -365,7 +367,7 @@ function keep() {
 }
 const PART = 150000;
 async function pushSummary() {
-  if (cloud.state !== 'on' || !S.data || S.sample) return;
+  if (cloud.state !== 'on' || !mine()) return;
   const t = JSON.stringify(S.data),
     gen = Date.now().toString(36),
     n = Math.ceil(t.length / PART),
@@ -386,7 +388,7 @@ function setSwing(rows, at = Date.now()) {
 }
 async function pullSummary() {
   const m = (await cloud.doc('summary').get()).data();
-  if (!m || (S.data && !S.sample && S.data.at >= m.at)) return false;
+  if (!m || (mine() && S.data.at >= m.at)) return false;
   const ps = [];
   for (let i = 0; i < m.parts; i++) {
     const p = (await cloud.doc(`part-${m.gen}-${i}`).get()).data();
@@ -419,7 +421,7 @@ async function wipe() {
 
 /* ===== the sums ===== */
 let _D = null;
-const D = () => _D || (_D = derive(S.data, eff(), S.sample ? S.data.swing : S.swing?.rows));
+const D = () => _D || (_D = derive(S.data, eff(), S.sample ? S.data.swing : S.pub ? [] : S.swing?.rows));
 const W_READY = { hrv: 0.35, asleep: 0.3, rhr: 0.2, load: 0.15 };
 /* A recording left running: over four hours, with the heart near rest for most of it. Only the minutes with a raised heart rate
    count, meaning 30% of the way from resting to maximum. Returns null for a normal session. */

@@ -68,6 +68,8 @@ function joinSwing(sessions, rows) {
 }
 
 /* ===== the Tennis screen ===== */
+/* a recording under five minutes is a false start, not a session */
+const onCourt = D => D.ses.filter(s => s.g === 'tennis' && s.min >= 5);
 const perHour = s => (s.shots && s.min >= 20 ? Math.round((s.shots / s.min) * 60) : null);
 /* one dot per day on court, with the average of the latest eight behind it */
 function byDay(D, list, value) {
@@ -128,7 +130,8 @@ function morningAfter(D, court) {
     .filter(Boolean);
 }
 SCR.tennis = D => {
-  const T = D.ses.filter(s => s.g === 'tennis').sort((a, b) => a.i - b.i || a.at - b.at),
+  const T = onCourt(D),
+    short = D.ses.filter(s => s.g === 'tennis').length - T.length,
     L = D.L,
     cs = [],
     last = T.at(-1),
@@ -225,10 +228,10 @@ SCR.tennis = D => {
         big: num(all, 'int', 'shots'),
         sub: `${int(all / hit.length)} a session on average, over the ${hit.length} sessions SwingVision counted`,
         tag: `Most: ${int(most.shots)}`,
-        src: 'SwingVision, from the watch on your wrist',
+        src: 'Counted by SwingVision on the watch',
         body: [
           courtChart(D, hit, { label: 'Shots hit in each session', value: s => s.shots, min: 80, fmt: v => int(v) }),
-          S.sample ? null : update,
+          S.sample || S.pub ? null : update,
         ],
         table: listTable(hit),
       }),
@@ -270,7 +273,7 @@ SCR.tennis = D => {
       ]),
       D.d.curve[last.id] ? open : null,
     ],
-    src: last.sv ? 'SwingVision. Not in your Apple Health export yet' : WATCH,
+    src: !last.sv ? WATCH : S.pub ? 'SwingVision' : 'SwingVision. Not in your Apple Health export yet',
   });
   const years = [...new Set(T.map(yearOf))].sort((a, b) => b - a).map(y => ({ y, list: T.filter(s => yearOf(s) === y) })),
     top = Math.max(...years.map(o => time(o.list)));
@@ -291,7 +294,7 @@ SCR.tennis = D => {
         );
       })
       .join('')}</div>`,
-    src: from,
+    src: from + (short ? `. ${plural(short, 'recording')} under 5 minutes left out` : ''),
     table: () => [
       ['Year', 'Time', 'Sessions', 'Shots'],
       years.map(({ y, list }) => [y, hm(time(list)), list.length, int(sum(list.map(s => s.shots || 0))) || '–']),
@@ -322,7 +325,7 @@ SCR.tennis = D => {
       title: 'Heart rate on court',
       m: 'heart',
       big: num(lately, 'int', 'bpm'),
-      sub: 'average of your last 10 sessions',
+      sub: 'average of the last 10 sessions',
       tag:
         d == null
           ? ''
@@ -353,7 +356,7 @@ SCR.tennis = D => {
     starts = T.map(s => s.at).sort((a, b) => a - b),
     busy = days.indexOf(Math.max(...days));
   const whenCard = card({
-    title: 'When you play',
+    title: 'Days and start time',
     m: 'tennis',
     big: num(starts[Math.floor(starts.length / 2)], 'clock'),
     sub: `is a typical start. ${['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'][busy]} are busiest`,

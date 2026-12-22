@@ -12,7 +12,7 @@ const can = id => {
         : id === 'health'
           ? has('asleep', 'hrv', 'rhr', 'vo2', 'weight')
           : id === 'tennis'
-            ? D().ses.some(s => s.g === 'tennis')
+            ? onCourt(D()).length > 0
             : true;
 };
 const order = () => {
@@ -23,7 +23,7 @@ const order = () => {
   });
   return ['today', ...o];
 };
-const shown = () => order().filter(x => x === 'today' || (can(x) && !S.set.off.includes(x)));
+const shown = () => (S.pub ? ['tennis', 'calendar', 'year'] : order().filter(x => x === 'today' || (can(x) && !S.set.off.includes(x))));
 
 /* ===== the look ===== */
 let ownPhoto = '';
@@ -45,7 +45,7 @@ function drawRail() {
   rail.hidden = !S.data;
   if (!S.data) return;
   const t = shown(),
-    nm = (eff().name || 'You')
+    nm = (S.pub?.name || eff().name || 'You')
       .trim()
       .split(/\s+/)
       .map(x => x[0])
@@ -65,7 +65,7 @@ function drawRail() {
 function render(anim = true) {
   hideTip();
   if (!S.data) return drawStart();
-  if (!shown().includes(S.tab)) S.tab = 'today';
+  if (!shown().includes(S.tab)) S.tab = shown()[0];
   const d = D();
   let r;
   try {
@@ -83,8 +83,8 @@ function render(anim = true) {
     cs = (r.cs || []).filter(Boolean);
   document.body.classList.toggle('quiet', !anim);
   main.className = '';
-  main.innerHTML = `<div class="banner" aria-hidden="true"></div>${S.sample ? '<div class="note"><span class="pill warn">Sample data, not yours</span><span class="long">A made-up athlete, so you can look around.</span><button type="button" class="btn s" data-do="own">Load my own data</button></div>' : S.cloudNote ? `<div class="note"><span class="pill warn">Not synced</span><span>${esc(S.cloudNote)}</span></div>` : ''}
-   <div class="top"><div class="say"><p class="when"><span>${dFull(nowDay())}</span>${S.sample ? '' : old > 2 ? `<span class="pill warn">Data is ${old} days old</span><button type="button" class="btn q s" data-do="load">Update</button>` : `<span class="pill">Data from ${dShort(dn(S.data.end))}, ${pad(at.getHours())}:${pad(at.getMinutes())}</span>`}</p><h1 tabindex="-1">${esc(r.say[0])} <em>${esc(r.say[1] || '')}</em></h1><p class="facts">${(
+  main.innerHTML = `<div class="banner" aria-hidden="true"></div>${S.sample ? '<div class="note"><span class="pill warn">Sample data, not yours</span><span class="long">A made-up athlete, so you can look around.</span><button type="button" class="btn s" data-do="own">Load my own data</button></div>' : S.pub ? `<div class="note"><span class="pill">${esc(S.pub.name)}’s tennis</span><span class="long">From Apple Watch and SwingVision, updated ${dFull(dn(S.data.end))}.</span><button type="button" class="btn q s" data-do="own">Load my own data</button></div>` : S.cloudNote ? `<div class="note"><span class="pill warn">Not synced</span><span>${esc(S.cloudNote)}</span></div>` : ''}
+   <div class="top"><div class="say"><p class="when"><span>${dFull(nowDay())}</span>${S.sample || S.pub ? '' : old > 2 ? `<span class="pill warn">Data is ${old} days old</span><button type="button" class="btn q s" data-do="load">Update</button>` : `<span class="pill">Data from ${dShort(dn(S.data.end))}, ${pad(at.getHours())}:${pad(at.getMinutes())}</span>`}</p><h1 tabindex="-1">${esc(r.say[0])} <em>${esc(r.say[1] || '')}</em></h1><p class="facts">${(
      r.facts || []
    )
      .filter(Boolean)
@@ -180,7 +180,34 @@ function drawStart() {
   main.className = 'plain';
   const looking = cloud.state === 'wait';
   main.innerHTML = `<div class="start"><div><h1 tabindex="-1">Your Apple Watch data, on one page.</h1><p class="lead">Sleep, recovery, every workout and your whole year, drawn from your own Apple Health export. The file is opened here in your browser and is never uploaded.</p></div>
-  <div class="panel"><ol class="steps"><li><span>On your iPhone, open <b>Health</b> and tap your picture at the top right.</span></li><li><span>Tap <b>Export All Health Data</b>, then <b>Export</b>. It can take a few minutes.</span></li><li><span><b>AirDrop</b> export.zip to your Mac, or <b>Save to Files</b> and open this page on your phone.</span></li></ol><div class="do"><button type="button" class="btn" data-do="load">${ic('update')}Choose export.zip</button><button type="button" class="btn q" data-do="sample">See it with sample data</button></div><p class="fine">${looking ? 'Checking your account for a dashboard you saved on another device…' : 'You can also drop the file anywhere on this page. Leave it zipped, so your routes come along. A copy saved from this dashboard opens the same way.'}</p></div></div>`;
+  <div class="panel"><ol class="steps"><li><span>On your iPhone, open <b>Health</b> and tap your picture at the top right.</span></li><li><span>Tap <b>Export All Health Data</b>, then <b>Export</b>. It can take a few minutes.</span></li><li><span><b>AirDrop</b> export.zip to your Mac, or <b>Save to Files</b> and open this page on your phone.</span></li></ol><div class="do"><button type="button" class="btn" data-do="load">${ic('update')}Choose export.zip</button><button type="button" class="btn q" data-do="sample">See it with sample data</button>${court ? `<button type="button" class="btn q" data-do="pub">${esc(court.name)}’s tennis</button>` : ''}</div><p class="fine">${looking ? 'Checking your account for a dashboard you saved on another device…' : 'You can also drop the file anywhere on this page. Leave it zipped, so your routes come along. A copy saved from this dashboard opens the same way.'}</p></div></div>`;
+}
+/* A site can show one person's tennis to everyone who opens it. public/tennis.json holds those sessions and nothing else;
+   tools/make-tennis.mjs writes it. */
+let court = null;
+async function findPublic() {
+  try {
+    const r = await fetch('tennis.json');
+    court = r.ok ? await r.json() : null;
+  } catch (e) {
+    court = null;
+  }
+  return !!court?.sessions?.length;
+}
+function showPublic() {
+  const day = t => t.slice(0, 10);
+  S.data = {
+    ...{ v: 1, pulled: court.end + 'T00:00:00Z', start: day(court.sessions[0][0]), end: court.end, age: null, height: null, at: 0 },
+    ...{ counts: {}, col: {}, seg: {}, curve: {}, sources: [] },
+    sessions: court.sessions.map(([t, min, shots, km, kcal, hr, sv], i) => ({
+      ...{ id: 'p' + i, ty: 'Tennis', d: day(t), at: startOf(t) % 1440, s: min * 60, shots, km, kcal, hr, sv },
+    })),
+  };
+  S.pub = { name: court.name };
+  S.sample = false;
+  _D = null;
+  render();
+  scrollTo(0, 0);
 }
 async function openSample() {
   const b = $('[data-do=sample]');
@@ -192,6 +219,7 @@ async function openSample() {
     const d = await (await fetch('sample.json')).json();
     S.data = freshen(d);
     S.sample = true;
+    S.pub = null;
     _D = null;
     S.tab = 'today';
     if (location.hash.slice(1) !== 'today') history.replaceState(null, '', '#today');
@@ -307,6 +335,7 @@ async function openCopy(file) {
   if (c?.kind !== 'dashboard-copy' || !c.data?.col || !Array.isArray(c.data.sessions)) return loadFailed('not-copy');
   S.data = c.data;
   S.sample = false;
+  S.pub = null;
   S.swing = c.swing || null;
   S.set = { ...BLANK, ...c.set, sync: S.set.sync };
   S.ticks = c.ticks || {};
@@ -361,9 +390,10 @@ function importFile(file, routes = []) {
     worker = null;
     const d = m.data;
     d.at = Date.now();
-    if (S.data && !S.sample && !S.hist.length) S.hist = [marks(D())];
+    if (mine() && !S.hist.length) S.hist = [marks(D())];
     S.data = d;
     S.sample = false;
+    S.pub = null;
     _D = null;
     S.hist = [...S.hist.filter(x => x.pulled !== d.pulled), marks(D())].slice(-12);
     await disk.set('data', d);
@@ -407,7 +437,7 @@ function addSwing() {
   say.className = 'fine';
   say.textContent = `${plural(fresh.length, 'session')} read, ${rows.length - old.length || 'none'} of them new.`;
   $('#swing').value = '';
-  if (S.data && !S.sample) redo();
+  if (mine()) redo();
 }
 async function share() {
   try {
@@ -538,7 +568,9 @@ function drawSetup() {
       '',
     )}</div><form class="add" data-add="checks"><label class="fld">Add your own<input id="add-checks" maxlength="60" autocomplete="off"></label><button class="btn q s" style="justify-self:start">Add</button></form></section>
   ${can('food') ? `<section class="sec" id="sec-food"><h3>Food targets, per day</h3><div class="two">${f('food.protein', 'Protein, g', 'inputmode="numeric"')}${f('food.carbs', 'Carbs, g', 'inputmode="numeric"')}</div><div class="two">${f('food.fat', 'Fat, g', 'inputmode="numeric"')}${f('food.kcal', 'Calories, kcal', 'inputmode="numeric"')}</div></section>` : ''}
-  <section class="sec" id="sec-data" style="border:0;padding-bottom:40px"><h3>Your data</h3><p class="fine">${S.data && !S.sample ? `Export from ${dFull(dn(S.data.end))}, ${plural(S.data.sessions.length, 'workout')}.` : 'No export loaded.'} Your setup choices are saved ${cloud.state === 'on' ? 'privately in your Claude account' : 'in this browser'}.</p><div class="do"><button type="button" class="btn s" data-do="load">${S.data && !S.sample ? 'Load a newer export' : 'Choose export.zip'}</button></div>${S.data && !S.sample ? `<label class="li"><span class="x">Show my numbers on all my devices<small>${cloud.state === 'on' ? 'Keeps the daily summary in this page’s private storage in your Claude account. The export is never saved, and routes are outlines without coordinates. Claude can read it when you ask for coaching.' : 'Needs a signed-in Claude account, which this view doesn’t have.'}</small></span><input type="checkbox" class="sw" data-sync ${s.sync ? 'checked' : ''} ${cloud.state === 'on' ? '' : 'disabled'}></label><p class="fine" id="copymsg" aria-live="polite">A copy puts your numbers, goals and plan in one small file. Open it in this dashboard on another device or web address to carry on there.</p><div class="do"><button type="button" class="btn q s" data-do="copy">Save a copy</button><button type="button" class="btn q s" data-do="wipe">Delete my health data</button></div>` : ''}</section>`;
+  <section class="sec" id="sec-data" style="border:0;padding-bottom:40px"><h3>Your data</h3><p class="fine">${mine() ? `Export from ${dFull(dn(S.data.end))}, ${plural(S.data.sessions.length, 'workout')}.` : 'No export loaded.'} Your setup choices are saved ${cloud.state === 'on' ? 'privately in your Claude account' : 'in this browser'}.</p><div class="do"><button type="button" class="btn s" data-do="load">${mine() ? 'Load a newer export' : 'Choose export.zip'}</button></div>${mine() ? `<label class="li"><span class="x">Show my numbers on all my devices<small>${cloud.state === 'on' ? 'Keeps the daily summary in this page’s private storage in your Claude account. The export is never saved, and routes are outlines without coordinates. Claude can read it when you ask for coaching.' : 'Needs a signed-in Claude account, which this view doesn’t have.'}</small></span><input type="checkbox" class="sw" data-sync ${s.sync ? 'checked' : ''} ${cloud.state === 'on' ? '' : 'disabled'}></label><p class="fine" id="copymsg" aria-live="polite">A copy puts your numbers, goals and plan in one small file. Open it in this dashboard on another device or web address to carry on there.</p><div class="do"><button type="button" class="btn q s" data-do="copy">Save a copy</button><button type="button" class="btn q s" data-do="wipe">Delete my health data</button></div>` : ''}</section>`;
+  if (S.pub) for (const k of ['tabs', 'you', 'goals', 'races', 'week', 'checks']) $('#sec-' + k, setup).remove();
+  if (S.pub) return;
   const wh = $('[data-f=weekH]', setup);
   if (s.weekMin) wh.value = +(s.weekMin / 60).toFixed(2);
   $('#rslot', setup).append(raceForm());
@@ -678,7 +710,9 @@ document.addEventListener('click', async e => {
     $('#menu').close();
     askFile();
   } else if (k === 'sample') openSample();
+  else if (k === 'pub') showPublic();
   else if (k === 'own') {
+    S.pub = null;
     S.sample = false;
     S.data = null;
     _D = null;
@@ -752,7 +786,7 @@ let booted;
   window.claude?.hot?.snapshot?.(() => ({ sample: S.sample, sess: S.sess }));
   booted = cloud.boot();
   if (!(await booted)) {
-    if (!S.data) drawStart();
+    if (!S.data) (await findPublic()) ? showPublic() : drawStart();
     return;
   }
   let first = true;
@@ -782,7 +816,7 @@ let booted;
         have = S.swing?.at || 0;
       if (r && r.at > have) {
         setSwing(JSON.parse(r.s), r.at);
-        if (S.data && !S.sample && !load.open) redo();
+        if (mine() && !load.open) redo();
       } else if (!sn.metadata.fromCache && S.set.sync && have > (r?.at || 0)) cloud.save('swing', packed());
     },
     () => {},
@@ -796,7 +830,7 @@ let booted;
       S.ticks[mk] = { ...(S.ticks[mk] || {}), ...JSON.parse(JSON.stringify(r)) };
       if (JSON.stringify(S.ticks[mk]) !== was) {
         disk.set('ticks', S.ticks);
-        if (S.data && !S.sample && S.tab === 'today' && !setup.open) render(false);
+        if (mine() && S.tab === 'today' && !setup.open) render(false);
       }
     },
     () => {},
@@ -809,7 +843,7 @@ let booted;
       else if (!S.data) drawStart();
     } else {
       if (!S.data) drawStart();
-      if (S.set.sync && S.data && !S.sample && (!m || m.at < S.data.at)) share();
+      if (S.set.sync && mine() && (!m || m.at < S.data.at)) share();
     }
   } catch (e) {
     if (!S.data) drawStart();

@@ -51,3 +51,7 @@ test('a session saved twice counts once', () => {
   assert.equal(D.ses.length, 1);
   assert.equal(D.ses[0].km, 2.9);
 });
+test('a false start is not a tennis session', () => {
+  const D = look(summary({ sessions: [{ ...tennis, id: 'f', s: 60 }, tennis] }));
+  assert.equal(page.onCourt(D).length, 1);
+});

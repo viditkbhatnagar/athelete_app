@@ -92,6 +92,7 @@ function lay(g) {
 const WATCH = 'Apple Watch',
   BOTH = 'iPhone and Apple Watch',
   HERE = 'Worked out here from Apple Health';
+const logged = list => WATCH + (list.some(s => s.sv) ? ' and SwingVision' : '');
 const seq = (n, f) => Array.from({ length: n }, (_, i) => f(i)),
   last = (D, k, n) => seq(Math.min(n, D.n), i => D.at(k, D.L - Math.min(n, D.n) + 1 + i));
 const daysTable = (D, n, cols) => () => [
@@ -1054,7 +1055,9 @@ const SCR = {
         tag: `${hm(mo)} logged`,
         body: [
           g,
-          '<div class="key"><span><i class="sq" style="background:color-mix(in srgb,var(--c) 30%,transparent)"></i>Minutes logged</span><span><i class="sq" style="border:1px solid var(--ink2);background:none"></i>Planned</span></div>',
+          '<div class="key"><span><i class="sq" style="background:color-mix(in srgb,var(--c) 30%,transparent)"></i>Minutes logged</span>' +
+            (has ? '<span><i class="sq" style="border:1px solid var(--ink2);background:none"></i>Planned</span>' : '') +
+            '</div>',
         ],
         src: has ? 'Apple Watch, and your weekly plan' : WATCH,
         table: () => [
@@ -1092,16 +1095,17 @@ const SCR = {
         })
         .join(''),
     );
-    cs.push(
-      card({
-        span: 4,
-        title: nr ? `Every week to ${nr.name}` : 'The weeks ahead',
-        tag: nr ? `${plural(Math.max(0, Math.ceil((dn(nr.date) - t) / 7)), 'week')} to go` : '',
-        body: st,
-        src: nr ? 'Filled weeks show time logged' : 'Add a race and this runs to race day',
-      }),
-    );
-    if (!has && !S.sample) {
+    if (!S.pub)
+      cs.push(
+        card({
+          span: 4,
+          title: nr ? `Every week to ${nr.name}` : 'The weeks ahead',
+          tag: nr ? `${plural(Math.max(0, Math.ceil((dn(nr.date) - t) / 7)), 'week')} to go` : '',
+          body: st,
+          src: nr ? 'Filled weeks show time logged' : 'Add a race and this runs to race day',
+        }),
+      );
+    if (!has && mine()) {
       const b = h('button', 'btn', 'Set a weekly plan');
       b.type = 'button';
       b.onclick = () => openSetup('week');
@@ -1323,7 +1327,7 @@ const SCR = {
           ),
           `<div class="key hm-k"><span>Less</span>${['--track', 34, 58, 80, 100].map((p, i) => `<i class="sq" style="width:12px;height:12px;background:${i ? `color-mix(in srgb,var(--hi) ${p}%,var(--ring))` : 'var(--track)'}"></i>`).join('')}<span>More minutes</span>${thin ? `<span>${esc(thin)}</span>` : ''}</div>`,
         ],
-        src: WATCH,
+        src: logged(ss),
         table: () => [
           ['Week of', 'Time'],
           Object.entries(wk)
@@ -1353,7 +1357,7 @@ const SCR = {
           x: i => `${MON[i]} ${y}`,
           xt: W => MON.map((n, i) => [i, W < 330 ? n[0] : n]),
         }),
-        src: WATCH,
+        src: logged(ss),
         table: () => [
           ['Month', 'Time', 'Sessions'],
           mon.map((v, i) => [MON[i], hm(v), ss.filter(s => ut(D.s0 + s.i).getUTCMonth() === i).length]),
@@ -1368,11 +1372,11 @@ const SCR = {
       o.n++;
     });
     const sp = Object.entries(by).sort((p, q) => q[1].t - p[1].t);
-    if (sp.length)
+    if (sp.length > (S.pub ? 1 : 0))
       sport = card({
         title: 'Hours by sport',
         body: `<div style="--k:78px;display:grid;gap:8px">${sp.map(([g, o]) => `<div class="m-${g}">${row(GROUP[g], o.t / sp[0][1].t, hShort(o.t), `${GROUP[g]}|${hm(o.t)}::|${o.n}::sessions`)}</div>`).join('')}</div>`,
-        src: WATCH,
+        src: logged(ss),
         table: () => [['Sport', 'Time', 'Sessions'], sp.map(([g, o]) => [GROUP[g], hm(o.t), o.n])],
       });
     const yz = D.lim ? D.zones(beg - D.s0, end - D.s0) : [];
@@ -1398,7 +1402,7 @@ const SCR = {
         card({
           title: 'Highlights',
           body: `<div>${hl.map(([n, v, s]) => `<div class="ses" style="grid-template-columns:minmax(0,1fr) auto"><span class="n">${esc(n)}</span><span class="r">${esc(v)}</span><span class="d" style="grid-column:1/-1">${esc(s)}</span></div>`).join('')}</div>`,
-          src: WATCH,
+          src: logged(ss),
         }),
       );
     const done = D.set.races
@@ -1445,7 +1449,7 @@ const SCR = {
               : null,
             c ? b : null,
           ],
-          src: WATCH,
+          src: logged(ss),
         }),
       );
     }
