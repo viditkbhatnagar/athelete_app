@@ -41,6 +41,10 @@ html:has(#replay[open]) {
   border: 0;
   list-style: none;
 }
+/* until the court is there, only the session and Close make sense */
+.rp.wait :is(.rp-now, .rp-bar, [data-k='sound'], [data-k='tune'], [data-k='list']) {
+  visibility: hidden;
+}
 .rp-view {
   position: absolute;
   inset: 0;

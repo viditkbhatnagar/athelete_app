@@ -50,7 +50,7 @@ export function open(box, o) {
   }
   const years = {};
   for (const x of sessions) (years[x.year] ||= []).push(x);
-  box.innerHTML = `<div class="rp">
+  box.innerHTML = `<div class="rp wait">
     <canvas class="rp-view" role="img" aria-label="Tennis court with both players"></canvas>
     <div class="rp-fade on" role="status"><p>Setting up the court…</p></div>
     <header class="rp-top">
@@ -123,6 +123,7 @@ export function open(box, o) {
       at: o.base,
     });
     if (state.closed) return stage.dispose();
+    rp.classList.remove('wait');
     size();
     if (!side.hidden) panel(side.dataset.is);
     state.busy = false;
