@@ -4,6 +4,8 @@ A training and health dashboard for Apple Watch. It reads the `export.zip` that 
 
 The export is opened in the browser and never uploaded. There is no server, no account and no tracking.
 
+Live at **https://athelete-app.vercel.app**
+
 ![The Today screen, showing a made-up athlete](docs/today.jpg)
 
 ## Use it
