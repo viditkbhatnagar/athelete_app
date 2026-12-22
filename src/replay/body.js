@@ -6,7 +6,8 @@ export const THUMB = [-0.95, 0.12, 0.45, 0.5]; // how the thumb closes, in radia
 const UP = V(0, 1, 0),
   cross = (a, b) => V().crossVectors(a, b),
   unit = v => v.clone().normalize(),
-  clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  clamp = (v, a, b) => Math.min(b, Math.max(a, v)),
+  mix = (a, b, k) => a + (b - a) * k;
 export const about = (axis, angle) => new Quaternion().setFromAxisAngle(axis, angle);
 /* the turn whose own up axis is `along` and whose own right axis is as close as it can be to `side` */
 function frame(along, side) {
@@ -134,8 +135,9 @@ export class Solver {
         base = P[B['clavicle_' + s].i],
         first = base.clone().add(moved(c.chest, socket)),
         aim = moved(back(c.chest), unit(h.wrist.clone().sub(first))), // in the chest's own frame: he faces +z, his left is +x
-        lift = clamp(aim.y * 0.55 + 0.12, -0.08, 0.5),
-        ahead = clamp(aim.z * 0.32 + aim.x * out * 0.12, -0.22, 0.42),
+        given = c.sh?.w || 0, // how much of the way the shoulder sits was recorded
+        lift = mix(clamp(aim.y * 0.55 + 0.12, -0.08, 0.5), c.sh?.[s][0] ?? 0, given),
+        ahead = mix(clamp(aim.z * 0.32 + aim.x * out * 0.12, -0.22, 0.42), c.sh?.[s][1] ?? 0, given),
         q = times(c.chest, times(about(V(0, 0, 1), -out * lift), about(V(0, 1, 0), out * ahead)));
       set('clavicle_' + s, base, q);
       const from = base.clone().add(moved(q, socket)),
@@ -171,22 +173,32 @@ export class Solver {
       let heel = f.heel || 0,
         q,
         ankle;
-      /* a leg that can't reach lifts its heel */
-      for (let n = 0; n < 24; n++) {
-        q = times(yaw, about(V(1, 0, 0), heel));
-        ankle = ball.clone().sub(moved(q, toBall));
-        if (hip.distanceTo(ankle) < (leg.l1 + leg.l2) * 0.997 || heel > 1.15) break;
-        heel += 0.05;
+      const tip = h => {
+          heel = h;
+          q = times(yaw, about(V(1, 0, 0), h));
+          ankle = ball.clone().sub(moved(q, toBall));
+          return hip.distanceTo(ankle) < (leg.l1 + leg.l2) * 0.997;
+        },
+        first = heel;
+      /* a leg that can't reach lifts its heel, just as far as it has to */
+      if (!tip(first) && first < 1.15) {
+        let lo = first,
+          hi = 1.15;
+        if (tip(hi)) for (let n = 0; n < 12; n++) tip((lo + hi) / 2) ? (hi = heel) : (lo = heel);
+        tip(hi);
       }
       const ahead = moved(yaw, V(0, 0, 1))
         .multiplyScalar(0.75)
         .add(moved(c.hips, V(s === 'l' ? 0.22 : -0.22, 0, 1)).multiplyScalar(0.6));
       ahead.y = 0;
+      if (c.knee?.w) ahead.normalize().lerp(c.knee[s], c.knee.w);
       const j = bend(hip, ankle, leg.l1, leg.l2, ahead);
       set(leg.one, hip, times(frame(j.mid.clone().sub(hip), j.hinge), leg.q1));
       set(leg.two, j.mid, times(frame(j.end.clone().sub(j.mid), j.hinge), leg.q2));
       set(leg.end, j.end, q);
-      follow('ball_' + s, heel > 0 ? times(yaw, about(V(1, 0, 0), Math.max(0, heel - 0.9))) : q);
+      /* the toes stay on the ground while the heel comes up, and point along the foot once it is in the air */
+      const toes = heel > 0 ? times(yaw, about(V(1, 0, 0), Math.max(0, heel - 0.9))) : q;
+      follow('ball_' + s, toes.slerp(q, clamp(f.at.y / 0.07, 0, 0.8)));
     }
     return P.map((p, i) => ({ p, q: Q[i] }));
   }

@@ -1,17 +1,16 @@
 // One player on the court: takes his moment from the track and puts body and racket there.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { Figure } from './figure.js';
-import { about, Solver, torso, V } from './body.js';
-import { ghost, patch, racket, watch } from './kit.js';
+import { Solver, V } from './body.js';
+import { ghost, glasses, patch, racket, watch } from './kit.js';
+import { SPOT } from './strokes.js';
 
 const D = Math.PI / 180,
-  UP = V(0, 1, 0),
   HALF = new Quaternion(0, 1, 0, 0),
-  TIP = V(0, 0.42, 0),
-  put = (p, yaw, x, z) => V(p[0] * Math.cos(yaw) - p[2] * Math.sin(yaw) + x, p[1], -p[0] * Math.sin(yaw) - p[2] * Math.cos(yaw) + z);
+  TIP = V(0, SPOT, 0);
 
 export class Person {
-  constructor(scene, body, { height, far = false, left = false, looks = {}, frame, grip, shade, wears }) {
+  constructor(scene, body, { height, far = false, left = false, looks = {}, frame, grip, shade, wrist, specs }) {
     this.scene = scene;
     this.figure = new Figure(body, { height, ...looks });
     this.solver = new Solver(body, height);
@@ -32,14 +31,17 @@ export class Person {
     /* where the racket was a moment ago, drawn faintly: what an eye or a film sees of a fast swing */
     this.blur = Array.from({ length: 5 }, (_, i) => ghost(frame, 0.24 - i * 0.036));
     scene.add(...this.blur);
-    this.watch = wears ? watch() : null;
+    this.wrist = wrist; // which arm has the watch
+    this.watch = wrist ? watch() : null;
+    this.specs = specs && body.marks ? glasses(body.marks) : null;
     this.watch?.scale.setScalar(this.k);
     scene.add(...this.figure.meshes, this.racket, ...this.under.map(u => u.mesh));
     if (this.watch) scene.add(this.watch);
+    if (this.specs) scene.add(this.specs);
   }
   /* takes him off the court and gives back what only he used */
   remove() {
-    const mine = [...this.figure.meshes, this.racket, ...this.blur, ...this.under.map(u => u.mesh), this.watch].filter(Boolean),
+    const mine = [...this.figure.meshes, this.racket, ...this.blur, ...this.under.map(u => u.mesh), this.watch, this.specs].filter(Boolean),
       body = new Set(Object.values(this.figure.body.shapes));
     for (const x of mine) {
       this.scene.remove(x);
@@ -54,18 +56,11 @@ export class Person {
     for (const m of this.figure.meshes) m.visible = on;
     this.racket.visible = on;
     if (this.watch) this.watch.visible = on;
+    if (this.specs) this.specs.visible = on;
   }
   /* where the hand holds the racket, and the racket's turn, in his own measure */
   hold(s) {
-    const { pose: p, k, yaw } = s,
-      at = put(
-        p.hand.map(x => x * k),
-        yaw,
-        s.x + s.fix[0],
-        s.z + s.fix[2],
-      );
-    at.y += s.fix[1];
-    return { at, q: about(UP, yaw).multiply(p.q) };
+    return { at: s.hand.clone(), q: s.rq.clone() };
   }
   /* from his own measure onto the court */
   onto(at, q) {
@@ -98,30 +93,21 @@ export class Person {
   /* s: from Track.state; gaze: what he looks at, on the court */
   place(s, gaze) {
     const { solver } = this,
-      p = s.pose,
-      k = s.k,
-      yaw = s.yaw,
-      up = about(UP, yaw),
       { at, q } = this.hold(s);
     const shaft = V(0, 1, 0).applyQuaternion(q),
       face = V(0, 0, 1).applyQuaternion(q),
-      r = solver.holding('r', at, shaft, face, p.grip * D, p.sl * D),
-      l = solver.holding('l', at.clone().addScaledVector(shaft, p.far), shaft, face.clone().negate(), p.lg * D, 25 * D),
-      free = put(
-        p.left.map(x => x * k),
-        yaw,
-        s.x,
-        s.z,
-      ),
-      pole = v => V(v[0], v[1], -v[2]).applyQuaternion(up),
+      r = solver.holding('r', at, shaft, face, s.grip * D, s.sl * D),
+      l = solver.holding('l', at.clone().addScaledVector(shaft, s.far), shaft, face.clone().negate(), s.lg * D, s.lsl * D),
       foot = f => ({ at: V(f.x, f.y, f.z), yaw: f.yaw, heel: f.heel }),
       places = solver.solve({
-        pelvis: V(s.x, s.y, s.z),
-        hips: torso(p.hip[0] * D + yaw, p.hip[1] * D, p.hip[2] * D),
-        chest: torso(p.chest[0] * D + yaw, p.chest[1] * D, p.chest[2] * D),
+        pelvis: s.pelvis,
+        hips: s.hips,
+        chest: s.chest,
+        sh: s.sh,
+        knee: s.knee,
         look: this.own(gaze),
-        r: { ...r, grip: 1, pole: pole(p.er) },
-        l: { wrist: free.lerp(l.wrist, p.on), q: l.q, on: p.on, grip: 0.28 + 0.62 * p.on, pole: pole(p.el), down: s.down },
+        r: { ...r, grip: 1, pole: s.er },
+        l: { wrist: s.left.clone().lerp(l.wrist, s.on), q: l.q, on: s.on, grip: 0.28 + 0.62 * s.on, pole: s.el, down: s.down },
         feet: { r: foot(s.feet.r), l: foot(s.feet.l) },
       }),
       out = this.left ? this.twin.map(i => ({ p: places[i].p.clone(), q: places[i].q.clone() })) : places;
@@ -135,6 +121,7 @@ export class Person {
     this.hand = at;
     this.ground();
     if (this.watch) this.strap();
+    if (this.specs) this.figure.worn('head', this.specs.matrix);
     return this;
   }
   /* the dark under his feet, fainter as they leave the ground */
@@ -156,9 +143,9 @@ export class Person {
     });
     this.under[2].put(hip.x, hip.z, 0, 1.5 * k, 1.5 * k, 0.26 * Math.exp(-Math.max(0, hip.y - k) / 0.4));
   }
-  /* on the wrist of his free hand, turned with the back of it */
+  /* on his wrist, turned with the back of the hand */
   strap() {
-    const s = this.left ? 'r' : 'l',
+    const s = this.wrist,
       hand = this.bone('hand_' + s),
       along = hand.p
         .clone()

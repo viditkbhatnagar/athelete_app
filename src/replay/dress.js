@@ -7,9 +7,33 @@ const DEEP = ShaderChunk.lights_physical_pars_fragment.replace(
   `vec3 deep = vec3( 0.24, 0.08, 0.045 );
 	reflectedLight.directDiffuse += clamp( ( dot( geometryNormal, directLight.direction ) + deep ) / ( 1.0 + deep ), 0.0, 1.0 ) * directLight.color * diffuseBRDF * ( 1.0 - F );`,
 );
-export function skinned(m) {
+/* beard: how long since he shaved. It grows on the jaw, the chin and the upper lip, up to a line from the ear to the corner of the mouth */
+export function skinned(m, beard = 0) {
   m.onBeforeCompile = s => {
-    s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', DEEP);
+    s.uniforms.beard = { value: beard };
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <lights_physical_pars_fragment>', DEEP)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nuniform float beard;')
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+if ( vRest.y > 1.6 && beard > 0.0 ) {
+  float x = abs( vRest.x ), up = vRest.y, on = vRest.z;
+  float line = 1.783 - 0.78 * ( on - 0.05 );
+  float grow = smoothstep( line + 0.012, line - 0.03, up ) * smoothstep( 0.03, 0.055, on ) * smoothstep( 1.628, 1.656, up + 0.12 * on );
+  grow *= 0.55 + 0.45 * max( smoothstep( 1.69, 1.672, up ), smoothstep( 0.03, 0.018, x ) );
+  float lips = length( vec2( x / 0.0275, ( up - 1.699 ) / 0.0125 ) );
+  grow *= smoothstep( 0.95, 1.18, lips ) * ( 1.0 - 0.75 * smoothstep( 0.012, 0.02, x ) * smoothstep( 0.031, 0.024, x ) * smoothstep( 1.69, 1.686, up ) );
+  /* the hair in front of the ears */
+  grow = max( grow, 1.35 * smoothstep( 0.058, 0.066, x ) * smoothstep( 0.086, 0.08, x ) * smoothstep( 0.084, 0.074, on ) * smoothstep( 0.052, 0.057, on ) * smoothstep( 1.732, 1.752, up ) * smoothstep( 1.83, 1.8, up ) );
+  diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.82, 0.74, 0.76 ), smoothstep( 1.15, 0.9, lips ) );
+  float hair = fract( sin( dot( floor( vRest * 1100.0 ), vec3( 12.9898, 78.233, 37.719 ) ) ) * 43758.5453 );
+  diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.36, 0.38, 0.42 ), clamp( beard * grow * ( 0.62 + 0.5 * hair ), 0.0, 0.92 ) );
+}`,
+      );
   };
   m.customProgramCacheKey = () => 'skin';
   return m;
@@ -33,29 +57,33 @@ const SHAPE = {
   HANG = {
     shirt: `float arm = dot( vec3( abs( position.x ), position.yz ) - vec3( 0.212, 1.526, 0.02 ), vec3( 0.657, -0.754, 0.004 ) );
   float low = smoothstep( 1.3, 1.0, position.y ) * step( abs( position.x ), 0.235 ), end = smoothstep( 0.02, 0.156, arm ) * step( 0.2, abs( position.x ) );
-  vec3 by = hang[ 0 ] * low * low + ( position.x > 0.0 ? hang[ 1 ] : hang[ 2 ] ) * end * end;`,
+  by = hang[ 0 ] * low * low + ( position.x > 0.0 ? hang[ 1 ] : hang[ 2 ] ) * end * end;`,
     shorts: `float low = smoothstep( 0.98, 0.62, position.y );
-  vec3 by = ( position.x > 0.0 ? hang[ 3 ] : hang[ 4 ] ) * low * low;`,
+  by = ( position.x > 0.0 ? hang[ 3 ] : hang[ 4 ] ) * low * low;`,
   };
 export function clothed(m, kind, hang, trim) {
   m.onBeforeCompile = s => {
     s.uniforms.hang = { value: hang };
     s.uniforms.trim = { value: trim };
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nuniform vec3 hang[ 5 ];').replace(
-      '#include <skinning_vertex>',
-      `#include <skinning_vertex>
+    s.uniforms.part = { value: kind === 'shirt' ? 0 : 1 }; // one shader for both, so the graphics card has less to prepare
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nuniform vec3 hang[ 5 ];\nuniform float part;')
+      .replace(
+        '#include <skinning_vertex>',
+        `#include <skinning_vertex>
 { vRest = position;
-  ${HANG[kind]}
+  vec3 by;
+  if ( part < 0.5 ) { ${HANG.shirt} } else { ${HANG.shorts} }
   /* it swings out and along, but never into the body */
   vec3 out1 = normalize( objectNormal );
   float in1 = min( dot( by, out1 ), 0.0 );
   transformed += by - out1 * in1 * 0.92; }`,
-    );
+      );
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nuniform vec3 trim;')
-      .replace('#include <map_fragment>', `#include <map_fragment>\n{ ${SHAPE[kind]} }`);
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nuniform vec3 trim;\nuniform float part;')
+      .replace('#include <map_fragment>', `#include <map_fragment>\nif ( part < 0.5 ) { ${SHAPE.shirt} } else { ${SHAPE.shorts} }`);
   };
-  m.customProgramCacheKey = () => 'cloth-' + kind;
+  m.customProgramCacheKey = () => 'cloth';
   return m;
 }
 

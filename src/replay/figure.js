@@ -36,7 +36,9 @@ const fetched = async url => {
 export async function loadBody(at = 'replay/') {
   const [head, ...maps] = await Promise.all([
       fetched(at + 'player.json'),
-      ...['skin.jpg', 'eye.jpg', 'brow.webp', 'lash.webp', 'hair.webp', 'cloth.jpg', 'shoe.jpg'].map(n => picture(at + n)),
+      ...['skin.jpg', 'eye.jpg', 'brow.webp', 'lash.webp', 'hair.webp', 'hair2.webp', 'cloth.jpg', 'shoe.jpg', 'shoe2.jpg'].map(n =>
+        picture(at + n),
+      ),
       picture(at + 'folds.jpg', true),
     ]),
     raw = Uint8Array.from(atob(head.data), c => c.charCodeAt(0)).buffer,
@@ -55,13 +57,19 @@ export async function loadBody(at = 'replay/') {
     g.setIndex(new BufferAttribute(read(Uint16Array, p.idx), 1));
     shapes[p.n] = g;
   }
-  const [skin, eye, brow, lash, hair, cloth, shoe, folds] = maps,
+  const [skin, eye, brow, lash, hair, hair2, cloth, shoe, shoe2, folds] = maps,
     /* pores and creases, from the light and dark of the skin's own picture */
     pores = bumps(1024, 1024, (c, w, h) => (c.translate(0, h), c.scale(1, -1), c.drawImage(skin.image, 0, 0, w, h)), 1.5, {
       repeat: undefined,
       flat: true,
     });
-  return { bones: head.bones, height: head.height, shapes, maps: { skin, eye, brow, lash, hair, cloth, shoe, folds, pores } };
+  return {
+    bones: head.bones,
+    height: head.height,
+    marks: head.marks,
+    shapes,
+    maps: { skin, eye, brow, lash, hair, hair2, cloth, shoe, shoe2, folds, pores },
+  };
 }
 
 /* one person made from the body: his own colours and height, and a place for every bone */
@@ -76,6 +84,10 @@ export class Figure {
       shorts = '#1d2736',
       shoes = '#ffffff',
       hair = '#c8c4c0',
+      cut = 'hair', // which of the two heads of hair
+      pair = 'shoe', // which pair of shoes
+      beard = 0, // 0 is shaved, 1 is a few days without
+      brow = '#ffffff',
     } = {},
   ) {
     this.body = body;
@@ -91,6 +103,7 @@ export class Figure {
     this.hang = new Hang(height);
     const m = body.maps,
       soft = o => new MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }),
+      whole = o => soft({ alphaTest: 0.01, side: DoubleSide, alphaToCoverage: true, ...o }), // hair, eyes and shoes share a shader
       cloth = (kind, colour, folds) =>
         clothed(
           new MeshPhysicalMaterial({
@@ -122,39 +135,40 @@ export class Figure {
             clearcoat: 0.16,
             clearcoatRoughness: 0.36,
           }),
+          beard,
         ),
         /* a little light of their own, or the shade of the brow makes them black holes */
-        eyes: new MeshPhysicalMaterial({
-          map: m.eye,
-          emissiveMap: m.eye,
-          emissive: new Color('#ffffff'),
-          emissiveIntensity: 0.05,
-          roughness: 0.16,
-          clearcoat: 0.8,
-          clearcoatRoughness: 0.05,
-        }),
-        brows: soft({ map: m.brow, transparent: true, alphaTest: 0.25, depthWrite: false }),
+        eyes: whole({ map: m.eye, emissive: new Color('#1b1a18'), roughness: 0.14 }),
+        brows: soft({ map: m.brow, color: new Color(brow), transparent: true, alphaTest: 0.25, depthWrite: false }),
         lashes: soft({ map: m.lash, transparent: true, alphaTest: 0.3, depthWrite: false }),
-        hair: soft({ map: m.hair, color: new Color(hair), alphaTest: 0.42, side: DoubleSide, roughness: 0.62 }),
+        hair: whole({ map: m[cut], color: new Color(hair), alphaTest: 0.36, roughness: 0.62 }),
         shirt: cloth('shirt', shirt, 1.7),
         shorts: cloth('shorts', shorts, 1.4),
-        shoes: soft({ map: m.shoe, color: new Color(shoes), roughness: 0.6 }),
+        shoes: whole({ map: m[pair], color: new Color(shoes), roughness: 0.6 }),
       };
     this.look = look;
-    this.meshes = Object.entries(body.shapes).map(([n, g]) => {
-      const mesh = new SkinnedMesh(g, look[n]);
-      mesh.name = n;
-      mesh.bindMode = 'detached';
-      mesh.bind(this.skeleton, new Matrix4());
-      mesh.frustumCulled = false;
-      mesh.castShadow = !/brows|lashes|eyes/.test(n);
-      mesh.receiveShadow = !/brows|lashes|eyes/.test(n);
-      return mesh;
-    });
+    this.meshes = Object.entries(body.shapes)
+      .filter(([n]) => !n.startsWith('hair') || n === cut)
+      .map(([name, g]) => {
+        const n = name === cut ? 'hair' : name,
+          mesh = new SkinnedMesh(g, look[n]);
+        mesh.name = n;
+        mesh.bindMode = 'detached';
+        mesh.bind(this.skeleton, new Matrix4());
+        mesh.frustumCulled = false;
+        mesh.castShadow = !/brows|lashes|eyes/.test(n);
+        mesh.receiveShadow = !/brows|lashes|eyes/.test(n);
+        return mesh;
+      });
   }
   /* places[i] = {p: where the bone's joint is, q: how far it has turned from the rest pose} */
   place(places) {
     const s = new Vector3(this.k, this.k, this.k);
     places.forEach((x, i) => this.bones[i].matrixWorld.compose(x.p, x.q, s));
+  }
+  /* where something worn on a bone belongs, given in the measure of the model at rest */
+  worn(name, out) {
+    const i = this.body.bones.findIndex(b => b.n === name);
+    return out.multiplyMatrices(this.bones[i].matrixWorld, this.rest[i]);
   }
 }
