@@ -81,6 +81,27 @@ export class Bricks {
       });
     }
   }
+  /* a round plate: its middle, two directions across it, and its size */
+  disc(key, m, u, v, r, { tint = 1, n = 12 } = {}) {
+    const p = k => {
+        const a = (k / n) * 2 * Math.PI;
+        return m.map((c, i) => c + (u[i] * Math.cos(a) + v[i] * Math.sin(a)) * r);
+      },
+      f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    for (let k = 0; k < n; k += 2) this.quad(key, m, p(k), p(k + 1), p(k + 2), { n: f, tint });
+  }
+  ball(key, x, y, z, r, { tint = 1, n = 10, m = 7 } = {}) {
+    const p = (i, j) => {
+      const a = (i / n) * 2 * Math.PI,
+        b = (j / m) * Math.PI;
+      return [Math.cos(a) * Math.sin(b), Math.cos(b), -Math.sin(a) * Math.sin(b)];
+    };
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < m; j++) {
+        const c = [p(i, j + 1), p(i + 1, j + 1), p(i + 1, j), p(i, j)];
+        this.quad(key, ...c.map(d => [x + d[0] * r, y + d[1] * r, z + d[2] * r]), { n: c, tint });
+      }
+  }
   mesh(key, material, { cast = false, take = true, order } = {}) {
     const s = this.sets[key];
     if (!s) return null;

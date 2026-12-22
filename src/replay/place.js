@@ -1,45 +1,39 @@
 // What stands round the courts: two towers, the walk with its lamps, hedges, trees and the city in the haze. Drawn after the look of the
 // place where he plays, with plain made-up parts: nothing here is a copy of a picture, and no sign or name appears.
-import {
-  AdditiveBlending,
-  Color,
-  DoubleSide,
-  Mesh,
-  MeshBasicMaterial,
-  MeshStandardMaterial,
-  PlaneGeometry,
-  Sprite,
-  SpriteMaterial,
-} from 'three';
+import { AdditiveBlending, Color, DoubleSide, Group, MeshBasicMaterial, MeshStandardMaterial, Sprite, SpriteMaterial } from 'three';
 import { Bricks } from './bricks.js';
-import { roomsLit } from './light.js';
+import { YARD } from './flight.js';
+import { MAST, MASTS, roomsLit } from './light.js';
 import {
+  blank,
   farTower,
   frond,
   halo,
   lattice,
   leaves,
+  noBumps,
   panes,
   paving,
   railing,
+  stray,
   stripes,
+  thicket,
   tiger,
   villa,
   vines,
   wall,
+  waves,
   wallBumps,
   weather,
 } from './paint.js';
 import { seeded } from './rally.js';
 
-/* the fence round both courts; his court is in the middle of the scene, the other one lies `gap` metres to the west */
-export const YARD = { east: -9.5, west: 26.3, south: -16.9, north: 17.3, gap: 15, high: 3 };
 const F = 3, // one floor
   BASE = 0.5; // the ground floor stands a step above the courts
 
 /* ---- the tower at the far end ---- */
 const X = 2.8,
-  FACE = -19.6;
+  FACE = -18.9;
 function farEnd(b, rnd, room) {
   const floors = 20,
     top = BASE + floors * F,
@@ -146,24 +140,22 @@ function side(b, rnd, pane, s, wall, z1, z0, y, key) {
   pane(turn, wall + s * 0.012, ...along(z0 + 0.7, z0 + 2.3), y + 0.03, y + 2.16, 'door');
   if (rnd() < 0.35) laundry(b, rnd, x0 + 0.15, x1 - 0.1, y, z1 - 0.3);
 }
-/* the outdoor half of an air conditioner */
+/* the outdoor half of an air conditioner: a pale case on two brackets, a round grille with the fan behind it */
 function unit(b, x, y, z, turn) {
-  const [w, d] = turn % 2 ? [0.3, 0.78] : [0.78, 0.3];
-  b.box('metal', x - w / 2, x + w / 2, y, y + 0.54, z - d / 2, z + d / 2, { tint: [0.8, 0.79, 0.76], under: 0.3 });
-  const c = [0.16, 0.16, 0.17];
-  if (turn === 2) b.face('metal', 2, z - d / 2 - 0.006, -x - 0.12, -x + 0.3, y + 0.07, y + 0.47, { tint: c });
-  else if (!turn) b.face('metal', 0, z + d / 2 + 0.006, x - 0.3, x + 0.12, y + 0.07, y + 0.47, { tint: c });
-  else
-    b.face(
-      'metal',
-      turn,
-      x + (turn === 1 ? 1 : -1) * (w / 2 + 0.006),
-      turn === 1 ? -z - 0.3 : z - 0.12,
-      turn === 1 ? -z + 0.12 : z + 0.3,
-      y + 0.07,
-      y + 0.47,
-      { tint: c },
-    );
+  const [w, d] = turn % 2 ? [0.3, 0.8] : [0.8, 0.3],
+    out = [
+      [0, 1],
+      [1, 0],
+      [0, -1],
+      [-1, 0],
+    ][turn],
+    right = [out[1], -out[0]],
+    at = (r, h, o) => [x + right[0] * r + out[0] * (0.15 + o), y + h, z + right[1] * r + out[1] * (0.15 + o)],
+    c = [0.78, 0.77, 0.74];
+  b.box('metal', x - w / 2, x + w / 2, y, y + 0.55, z - d / 2, z + d / 2, { tint: c, under: 0.3 });
+  b.disc('metal', at(-0.12, 0.28, 0.004), [right[0], 0, right[1]], [0, 1, 0], 0.225, { tint: 0.05 });
+  b.disc('metal', at(-0.12, 0.28, 0.008), [right[0], 0, right[1]], [0, 1, 0], 0.07, { tint: 0.32, n: 8 });
+  for (const r of [-0.3, 0.3]) b.rod('metal', at(r, -0.02, 0), at(r, -0.02, -0.34), 0.016, 0.016, { sides: 4, tint: 0.4 });
 }
 const CLOTHES = ['#e9e6e0', '#33405e', '#8c3a3a', '#c9b9a2', '#4b6b63', '#b87c8c', '#222428', '#cfa54b', '#7f93b4'];
 function laundry(b, rnd, x0, x1, y, z, turn = 0) {
@@ -268,66 +260,216 @@ function curved(b, rnd, room, from, to, { floors = 21, deep = 15, near = false }
     b.box('cream', w * 0.36, w * 0.62, top, top + 4.6, 2, 9, { skip: 'b' });
   });
 }
-function behind(b, rnd, room) {
-  curved(b, rnd, room, [-9.5, 20.6], [27.5, 20.6], { near: true, floors: 20, deep: 18 });
+
+/* ---- the tower at the other end, behind the clipped trees: long balconies, bays set back, a striped panel, pink railings at its ends ---- */
+const BACK = 22.9,
+  SHADE = 3.3;
+function northTower(b, rnd, room) {
+  const floors = 17,
+    top = BASE + floors * F,
+    /* from east to west: long and pink balconies stand out, a niche is set back, a wall carries the striped panels */
+    BAYS = [
+      [-8.7, -4.1, 'pink'],
+      [-4.1, 0.3, 'wall'],
+      [0.3, 4.1, 'niche'],
+      [4.1, 6.7, 'pier'],
+      [6.7, 11, 'long'],
+      [11, 13.3, 'closed'],
+      [13.3, 17.6, 'long'],
+      [17.6, 20.2, 'pier'],
+      [20.2, 24, 'niche'],
+      [24, 28.4, 'wall'],
+      [28.4, 33, 'pink'],
+    ],
+    face = (key, z, x0, x1, y0, y1, { tint = 1, ...o } = {}) => {
+      /* behind the clipped trees it is dark up to where their shade ends */
+      if (y0 < SHADE) b.face(key, 2, z, -x1, -x0, y0, Math.min(y1, SHADE), { tint: [0.05, 0.05, 0.2, 0.2].map(t => t * tint), ...o });
+      if (y1 > SHADE) b.face(key, 2, z, -x1, -x0, Math.max(y0, SHADE), y1, { tint, ...o });
+    },
+    door = (z, x0, x1, y0, y1, kind) => room(b, 2, z, -x1, -x0, y0, y1, kind);
+  b.face('chalky', 1, 33, -(BACK + 16), -BACK, -0.2, top, { tint: 0.9 });
+  b.face('chalky', 3, -8.7, BACK, BACK + 16, -0.2, top, { tint: 0.9 });
+  for (const [x0, x1, kind] of BAYS) {
+    const deep = kind === 'niche' ? 1.15 : 0,
+      z = BACK + deep,
+      out = kind === 'niche' ? BACK - 0.05 : BACK - 1.05,
+      open = kind !== 'wall' && kind !== 'pier';
+    if (deep) {
+      face('chalky', z, x0, x1, 0, top, { tint: 0.86 });
+      b.face('chalky', 1, x0, -z, -BACK, 0, top, { tint: 0.82 });
+      b.face('chalky', 3, x1, BACK, z, 0, top, { tint: 0.82 });
+    } else if (kind === 'pier') {
+      face('chalky', BACK - 0.35, x0, x1, 0, top);
+      for (const [turn, at] of [
+        [1, x1],
+        [3, x0],
+      ])
+        b.face('chalky', turn, at, ...(turn === 1 ? [-BACK, 0.35 - BACK] : [BACK - 0.35, BACK]), 0, top, {});
+    } else face('chalky', z, x0, x1, 0, top, { tint: open ? 0.92 : 1 });
+    if (kind === 'wall') {
+      /* a tall frame with striped panels in it, in pieces */
+      const c = (x0 + x1) / 2;
+      for (const x of [c - 0.62, c + 0.5]) b.box('chalky', x, x + 0.12, 1.2, top - 1, BACK - 0.14, BACK, { skip: 'zb' });
+      face('chalky', BACK - 0.004, c - 0.5, c + 0.5, 1.2, top - 1, { tint: 0.78 });
+      for (let y = 1.5; y < top - 4; y += 3) {
+        const at = rnd();
+        face('stripes', BACK - 0.03, c - 0.32, c + 0.32, y, y + 2.35, { uv: [0, at, 0.62, at + 0.55], tint: 1.5 });
+        face('chalky', BACK - 0.035, c - 0.5, c + 0.5, y + 2.35, y + 3, {});
+      }
+      /* a thin cable that somebody led down the wall */
+      b.rod('metal', [c + 1.1, 3.4, BACK - 0.03], [c + 1.04, 12, BACK - 0.03], 0.012, 0.012, { sides: 4, tint: 0.5 });
+    }
+    for (let n = 0; n < floors; n++) {
+      const y = BASE + n * F,
+        w = x1 - x0;
+      if (!open) continue;
+      if (kind === 'closed') {
+        /* a balcony that was closed with dark windows */
+        b.box('chalky', x0, x1, y - 0.44, y + 0.95, out, BACK, { skip: 'z', under: 0.5 });
+        for (const k of [0, 1]) door(out + 0.05, x0 + 0.08 + (k * w) / 2, x0 + (w * (k + 1)) / 2 - 0.05, y + 0.98, y + 2.5, 'wide');
+        b.box('metal', x0, x1, y + 2.5, y + 2.58, out, BACK, { skip: 'z', tint: 0.4 });
+        for (const x of [x0, x1 - 0.07]) b.box('metal', x, x + 0.07, y + 0.95, y + 2.5, out, BACK, { skip: 'z', tint: 0.4 });
+        continue;
+      }
+      if (n) {
+        b.box('chalky', x0, x1, y - 0.52, y, out, z, { skip: 'z', under: 0.62, over: 0.8, tint: 0.98 + rnd() * 0.05 });
+        const rail = kind === 'pink' ? 'rose' : 'pale_rail';
+        face(rail, out + 0.03, x0 + 0.03, x1 - 0.03, y, y + 1.04, { uv: [0, 0, w / 1.35, 1] });
+        if (!deep)
+          for (const [turn, at, u] of [
+            [3, x0 + 0.03, [out, BACK]],
+            [1, x1 - 0.03, [-BACK, -out]],
+          ])
+            b.face(rail, turn, at, ...u, y, y + 1.04, { uv: [0, 0, 0.75, 1] });
+        /* what people keep there */
+        if (rnd() < 0.36) laundry(b, rnd, x0 + 0.3, x0 + 0.3 + (w - 0.6) * (0.3 + rnd() * 0.5), y + 0.35, out + 0.5, 2);
+        if (rnd() < 0.3) b.box('cloth', x0 + 0.4, x0 + 1, y, y + 0.7, out + 0.2, out + 0.7, { tint: [0.1 + rnd() * 0.2, 0.09, 0.08] });
+      }
+      /* the wall at the back: doors, a cooler, a drain pipe and a small vent */
+      const back = z - 0.02,
+        two = w > 4;
+      face('chalky', z - 0.006, x0, x1, y + F - 0.95, y + F - 0.5, { tint: 0.72 });
+      door(back, x0 + 0.5, x0 + 2, y + 0.05, y + 2.14, 'door');
+      if (two) door(back, x1 - 2, x1 - 0.55, y + 0.05, y + 2.14, 'door');
+      else door(back, x1 - 1.4, x1 - 0.7, y + 0.8, y + 1.9, 'small');
+      if (rnd() < 0.8) unit(b, two ? (x0 + x1) / 2 + rnd() * 0.3 : x1 - 1.1, y + 2, z - 0.2, 2);
+      b.rod('metal', [x1 - 0.2, y, z - 0.08], [x1 - 0.2, y + F, z - 0.08], 0.05, 0.05, { sides: 6, tint: 0.8 });
+      /* the gas pipe that runs from kitchen to kitchen, and the holes left by an older cooler */
+      const brass = [0.36, 0.3, 0.2],
+        up = y + 2.36;
+      b.rod('metal', [x0 + 0.1, up, z - 0.05], [x1 - 1.6, up + 0.02, z - 0.05], 0.014, 0.014, { sides: 4, tint: brass });
+      b.rod('metal', [x1 - 1.6, up + 0.02, z - 0.05], [x1 - 1.6, up - 0.5, z - 0.05], 0.014, 0.014, { sides: 4, tint: brass });
+      for (const k of [0.42, 0.7])
+        if (rnd() < 0.6) b.disc('metal', [x0 + w * k, y + 2.2, z - 0.012], [-1, 0, 0], [0, 1, 0], 0.07, { tint: 0.03, n: 8 });
+      if (n && rnd() < 0.8)
+        b.disc('metal', [x0 + w * 0.5, y + F - 0.525, (z + out) / 2], [-1, 0, 0], [0, 0, 1], 0.09, { tint: 0.25, n: 8 });
+    }
+  }
 }
-/* the wall behind the second court: cast in blocks, with tall striped niches, creepers, and open beams on its roof */
-const WALL = 29.2;
-function wallWest(b, rnd) {
-  const z0 = -24,
-    z1 = 21,
-    top = 6.8;
+/* trees clipped into one long block: bare trunks below, a dense crown above */
+function clipped(b, rnd, x0, x1, z0, z1, y0, y1, thick) {
+  for (let x = x0 + 0.5 + rnd() * 0.4; x < x1; x += 1.45 + rnd() * 0.5) {
+    const z = (z0 + z1) / 2 + (rnd() - 0.5) * 0.3,
+      lean = (rnd() - 0.5) * 0.3;
+    b.rod('bark', [x, 0, z], [x + lean, y0 - 0.25, z], 0.055, 0.045, { sides: 6, tint: 0.7 });
+    for (const s of [-1, 1])
+      b.rod('bark', [x + lean, y0 - 0.25, z], [x + lean + s * (0.3 + rnd() * 0.35), y0 + 0.35, z], 0.035, 0.022, { sides: 5, tint: 0.6 });
+  }
+  hedge(b, rnd, x0, x1, y1, z0, z1, thick, { from: y0, fine: 0.72, sides: 'zx', ripple: 0.09, hue: [0.44, 0.53, 0.47] });
+}
+
+/* the wall behind his court: cast in blocks, with tall striped niches, and open beams on its roof. A strip of lawn lies before it */
+const WALL = 30.54;
+function wallWest(b, rnd, lush) {
+  const z0 = -25.4,
+    z1 = 10.6,
+    top = 7.6;
   b.face('wall', 3, WALL, z0, z1, 0, top, { uv: [0, 0, (z1 - z0) / 4.8, top / 4.8] });
-  b.face('wall', 2, z0, -(WALL + 12), -WALL, 0, top, { uv: [0, 0, 2.5, top / 4.8], tint: 0.8 });
-  b.box('stone', WALL - 0.03, WALL + 12, top, top + 0.1, z0, z1, { skip: 'b', tint: 1.05 });
-  b.quad('stone', [YARD.west + 0.1, 0.05, z1], [WALL, 0.05, z1], [WALL, 0.05, z0], [YARD.west + 0.1, 0.05, z0], {
+  b.face('wall', 2, z0, -(WALL + 14), -WALL, 0, top, { uv: [0, 0, 2.9, top / 4.8], tint: 0.8 });
+  b.face('wall', 0, z1, WALL, WALL + 14, 0, top, { uv: [0, 0, 2.9, top / 4.8], tint: 0.9 });
+  b.box('stone', WALL - 0.03, WALL + 14, top, top + 0.1, z0, z1, { skip: 'b', tint: 1.05 });
+  const green = [0.42 + 0.2 * (1 - lush), 0.52, 0.24];
+  b.quad('stone', [YARD.west + 0.1, 0.03, 24], [WALL + 9, 0.03, 24], [WALL + 9, 0.03, z0], [YARD.west + 0.1, 0.03, z0], {
     n: [0, 1, 0],
-    tint: [0.5, 0.42, 0.3],
+    tint: green,
   });
-  for (let z = -16.55; z < 17; z += 3.1) {
+  /* a paved way comes round the corner of the building */
+  b.quad('walk', [26.8, 0.05, 40], [31.5, 0.05, 40], [31.5, 0.05, 7.6], [26.8, 0.05, 7.6], { n: [0, 1, 0], uv: [0, 0, 2.2, 15] });
+  for (let z = -23.4; z < z1 - 1; z += 3.2) {
     const from = rnd();
-    b.face('tiger', 3, WALL - 0.008, z - 0.6, z + 0.6, 0.55, 4.1, { uv: [0, from, 1, from + 1] });
+    b.face('tiger', 3, WALL - 0.008, z - 0.6, z + 0.6, 0.6, 4.7, { uv: [0, from, 1, from + 1.15] });
     /* the frame round the niche throws a little shade */
     for (const [a, c, y0, y1] of [
-      [z - 0.68, z - 0.58, 0.5, 4.2],
-      [z + 0.58, z + 0.68, 0.5, 4.2],
-      [z - 0.68, z + 0.68, 4.1, 4.2],
+      [z - 0.68, z - 0.58, 0.55, 4.8],
+      [z + 0.58, z + 0.68, 0.55, 4.8],
+      [z - 0.68, z + 0.68, 4.7, 4.8],
     ])
       b.box('cream', WALL - 0.09, WALL, y0, y1, a, c, { skip: 'xb', tint: [0.95, 0.86, 0.66] });
   }
   /* beams */
   const beam = [1.02, 0.99, 0.9];
   for (const x of [WALL + 0.25, WALL + 3.6, WALL + 7])
-    b.box('pearl', x - 0.09, x + 0.09, 8.42, 8.66, z0 + 2.5, z1, { tint: beam, under: 0.55 });
+    b.box('pearl', x - 0.09, x + 0.09, 9.2, 9.44, z0 + 2.5, z1, { tint: beam, under: 0.55 });
   for (let z = z0 + 2.6; z < z1; z += 5.05)
-    for (const x of [WALL + 0.25, WALL + 7]) b.box('pearl', x - 0.1, x + 0.1, top, 8.42, z, z + 0.2, { tint: beam });
-  for (let z = z0 + 2.6; z < z1; z += 1.26) b.box('pearl', WALL - 0.5, WALL + 7.6, 8.66, 8.8, z, z + 0.09, { tint: beam, under: 0.5 });
+    for (const x of [WALL + 0.25, WALL + 7]) b.box('pearl', x - 0.1, x + 0.1, top, 9.2, z, z + 0.2, { tint: beam });
+  for (let z = z0 + 2.6; z < z1; z += 1.26) b.box('pearl', WALL - 0.5, WALL + 7.6, 9.44, 9.58, z, z + 0.09, { tint: beam, under: 0.5 });
   for (let x = WALL + 0.6; x < WALL + 6.8; x += 0.52)
-    if (rnd() < 0.72) b.box('cloth', x, x + 0.3, 8.8, 8.84, z0 + 3 + rnd() * 6, z1 - rnd() * 8, { tint: [0.16, 0.075, 0.045] });
-  /* the iron fence and the creepers that have grown over the wire */
-  b.face('lattice', 3, YARD.west + 0.42, z0 + 6, z1 - 3, 0.03, 0.95, { uv: [0, 0, 37, 1] });
-  b.face('vine', 3, YARD.west + 0.5, -17, 17.5, 0.05, 3.15, { uv: [0, 0, 5, 1], tint: [1.15, 1, 0.8] });
-  for (let z = -17.2; z < 17.4; z += 0.42)
-    bush(b, rnd, YARD.west + 0.45 + rnd() * 0.25, 2.82 + rnd() * 0.36 + 0.12 * Math.sin(z), z, 0.36, 0.26 + rnd() * 0.18, 0.42, 9, 0.2, {
-      shade: 0.86,
-      warm: 0.42,
+    if (rnd() < 0.72) b.box('cloth', x, x + 0.3, 9.58, 9.62, z0 + 3 + rnd() * 6, z1 - rnd() * 8, { tint: [0.16, 0.075, 0.045] });
+  /* the iron fence, and the creepers that have grown over the wire: a thick green coat after the rains, half bare in spring */
+  const X = YARD.west;
+  b.face('lattice', 3, X + 0.62, -16, 15.5, 0.03, 0.95, { uv: [0, 0, 34, 1] });
+  b.face('vine', 3, X + 0.12, -14.5, 15.8, 0.05, 2.95, { uv: [0, 0, 4.6, 1], tint: [1.15, 1, 0.8] });
+  const warm = 0.42 * (1 - lush),
+    many = Math.round(5 + 12 * lush);
+  for (let z = -13.9; z < 15.9; z += 0.4)
+    bush(
+      b,
+      rnd,
+      X + 0.12 + rnd() * 0.2,
+      2.86 + rnd() * 0.3 + 0.12 * Math.sin(z),
+      z,
+      0.3 + 0.22 * lush,
+      0.22 + rnd() * 0.16 + 0.14 * lush,
+      0.42,
+      many,
+      0.2,
+      {
+        shade: 0.86,
+        warm,
+      },
+    );
+  for (let i = 0; i < 24 + 330 * lush ** 1.6; i++)
+    bush(b, rnd, X + 0.14 + rnd() * 0.22, 0.3 + rnd() ** 0.7 * 2.5, -14 + rnd() * 29.7, 0.26 + 0.14 * lush, 0.3, 0.45, 8, 0.19, {
+      shade: 0.8,
+      warm: warm * 0.6,
     });
-  for (const [z, h] of [
-    [-13.6, 2.9],
-    [-1.4, 2.4],
-    [6.2, 2.9],
-    [12.8, 2.2],
-  ])
-    for (let y = 0.4; y < h; y += 0.36)
-      bush(b, rnd, YARD.west + 0.6, y, z + (rnd() - 0.5) * 0.5, 0.3, 0.26, 0.55, 12, 0.19, { shade: 0.85 });
-  for (let i = 0; i < 46; i++) bush(b, rnd, YARD.west + 0.7 + rnd() * 1.4, 0.2, -17 + rnd() * 34, 0.34, 0.2, 0.4, 7, 0.17, { shade: 0.8 });
+  for (let i = 0; i < 46; i++) bush(b, rnd, X + 0.8 + rnd() * 1.6, 0.2, -16 + rnd() * 31, 0.34, 0.2, 0.4, 7, 0.17, { shade: 0.8 });
   /* a planted corner on the roof */
   for (let i = 0; i < 9; i++)
-    bush(b, rnd, WALL + 1 + rnd() * 2.4, top + 0.7 + rnd() * 0.6, -20.6 + rnd() * 5.4, 0.9, 0.75, 0.9, 24, 0.3, {
+    bush(b, rnd, WALL + 1 + rnd() * 2.4, top + 0.7 + rnd() * 0.6, -21.6 + rnd() * 5.4, 0.9, 0.75, 0.9, 24, 0.3, {
       shade: 1.05,
       warm: 0.12,
     });
-  for (let i = 0; i < 8; i++) bush(b, rnd, WALL + 0.2, top + 0.05, -8 + rnd() * 28, 0.35, 0.3, 0.9, 12, 0.2, { shade: 0.95 });
+  for (let i = 0; i < 8; i++) bush(b, rnd, WALL + 0.2, top + 0.05, -8 + rnd() * 18, 0.35, 0.3, 0.9, 12, 0.2, { shade: 0.95 });
+}
+/* how green the creepers are, month by month: the rains come in July */
+const LUSH = [0.5, 0.35, 0.25, 0.25, 0.3, 0.5, 0.85, 1, 1, 0.9, 0.75, 0.6];
+
+/* a low white wall with waves in its panels, dark feet and a white cube on every post */
+function waveWall(b, rnd, x, z0, z1, high) {
+  for (let z = z0; z < z1 - 0.1; z += 3.1) {
+    b.box('chalky', x - 0.16, x + 0.02, 0, high, z + 0.28, z + 2.82, { skip: 'b' });
+    b.face('waves', 1, x + 0.03, -(z + 2.5), -(z + 0.6), 0.32, high - 0.18, { uv: [0, 0, 1, 0.5] });
+    b.box('chalky', x - 0.2, x + 0.06, high, high + 0.06, z + 0.28, z + 2.82, { skip: 'b', tint: 1.04 });
+    b.box('metal', x - 0.26, x + 0.14, 0, high + 0.12, z - 0.24, z + 0.24, { tint: 0.09 });
+    b.box('chalky', x - 0.34, x + 0.22, high + 0.12, high + 0.66, z - 0.3, z + 0.3, { tint: 1.05, under: 0.6 });
+    for (const [turn, at, u] of [
+      [1, x + 0.225, [-(z + 0.24), -(z - 0.24)]],
+      [0, z + 0.305, [x - 0.28, x + 0.16]],
+      [2, z - 0.305, [-(x + 0.16), -(x - 0.28)]],
+    ])
+      b.face('stripes', turn, at, ...u, high + 0.18, high + 0.6, { uv: [0, rnd(), 0.5, rnd() + 0.2], tint: 2.4 });
+  }
 }
 
 /* ---- plants ---- */
@@ -382,18 +524,32 @@ function tree(b, rnd, x, z, h, wide, { cards = 60, shade = 1, bare = 0.3 } = {})
   });
 }
 /* clipped: a dark core with leaves on its skin */
-function hedge(b, rnd, x0, x1, y1, z0, z1, thick = 26) {
-  b.box('core', x0 + 0.08, x1 - 0.08, 0, y1 - 0.08, z0 + 0.08, z1 - 0.08);
+/* what is inside a hedge: leaves behind leaves, painted on a box */
+function inside(b, x0, x1, y0, y1, z0, z1) {
+  const m = 1.6;
+  for (const [turn, at, a, c, t] of [
+    [0, z1, x0, x1, 1],
+    [2, z0, -x1, -x0, 1],
+    [1, x1, -z1, -z0, 1],
+    [3, x0, z0, z1, 1],
+  ])
+    b.face('core', turn, at, a, c, y0, y1, { uv: [a / m, y0 / m, c / m, y1 / m], tint: [0.55 * t, 0.55 * t, 1.1 * t, 1.1 * t] });
+  b.quad('core', [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], { uv: [x0 / m, z1 / m, x1 / m, z0 / m], tint: 1.2 });
+  if (y0) b.quad('core', [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], { uv: [x0 / m, z0 / m, x1 / m, z1 / m], tint: 0.16 });
+}
+function hedge(b, rnd, x0, x1, y1, z0, z1, thick = 26, { from = 0, fine = 1, sides = '', ripple = 0, hue = [0.92, 1, 0.85] } = {}) {
+  inside(b, x0 + 0.06, x1 - 0.06, from ? from + 0.1 : 0, y1 - 0.06, z0 + 0.05 + ripple * 0.6, z1 - 0.06);
+  const swell = (x, y) => ripple * (Math.sin(x * 1.9) * Math.sin(y * 2.7 + x * 0.6) + 0.6 * Math.sin(x * 4.3 + y));
   const put = (c, n) => {
     const t = rnd() * 6.283,
-      s = 0.17 + rnd() * 0.1,
+      s = (0.17 + rnd() * 0.1) * fine,
       side = Math.abs(n[1]) > 0.5 ? [1, 0, 0] : [0, 1, 0],
       u0 = [n[1] * side[2] - n[2] * side[1], n[2] * side[0] - n[0] * side[2], n[0] * side[1] - n[1] * side[0]],
       v0 = [n[1] * u0[2] - n[2] * u0[1], n[2] * u0[0] - n[0] * u0[2], n[0] * u0[1] - n[1] * u0[0]],
       u = u0.map((p, i) => (p * Math.cos(t) + v0[i] * Math.sin(t) + n[i] * (rnd() - 0.5) * 0.7) * s),
       v = v0.map((p, i) => (p * Math.cos(t) - u0[i] * Math.sin(t) + n[i] * (rnd() - 0.5) * 0.7) * s),
       q = Math.floor(rnd() * 4),
-      l = (n[1] > 0.5 ? 1 : 0.62 + 0.35 * (c[1] / y1)) * (0.75 + rnd() * 0.4);
+      l = (n[1] > 0.5 ? 1 : 0.62 + 0.35 * ((c[1] - from) / (y1 - from))) * (0.75 + rnd() * 0.4);
     b.quad(
       'leaf',
       c.map((p, j) => p - u[j] - v[j]),
@@ -403,24 +559,30 @@ function hedge(b, rnd, x0, x1, y1, z0, z1, thick = 26) {
       {
         n: [n[0] * 0.8, 0.45 + n[1] * 0.6, n[2] * 0.8],
         uv: [(q % 2) * 0.5, q > 1 ? 0.5 : 0, (q % 2) * 0.5 + 0.5, q > 1 ? 1 : 0.5],
-        tint: [l * 0.92, l, l * 0.85],
+        tint: hue.map((h, i) => l * (n[1] > 0.5 ? h * 0.4 + [0.75, 0.75, 0.42][i] : h)),
       },
     );
   };
   const w = x1 - x0,
     d = z1 - z0,
     many = a => Math.round(a * thick);
-  for (let i = many(w * d); i-- > 0;) put([x0 + rnd() * w, y1 - 0.05, z0 + rnd() * d], [0, 1, 0]);
+  const h = y1 - from;
+  for (let i = many(w * d); i-- > 0;) put([x0 + rnd() * w, y1 - 0.05 + ripple * (rnd() - 0.3), z0 + rnd() * d], [0, 1, 0]);
   for (const [z, n] of [
     [z0, -1],
     [z1, 1],
   ])
-    for (let i = many(w * y1); i-- > 0;) put([x0 + rnd() * w, rnd() * y1, z], [0, 0, n]);
+    for (let i = many(w * h) * (sides && n > 0 ? 0.35 : 1); i-- > 0;) {
+      const x = x0 + rnd() * w,
+        /* the lower edge of a crown is ragged */
+        y = from + (from ? rnd() ** 0.85 : rnd()) * h - (from && rnd() < 0.12 ? rnd() * 0.25 : 0);
+      put([x, y, z + n * swell(x, y)], [0, 0, n]);
+    }
   for (const [x, n] of [
     [x0, -1],
     [x1, 1],
   ])
-    for (let i = many(d * y1); i-- > 0;) put([x, rnd() * y1, z0 + rnd() * d], [n, 0, 0]);
+    for (let i = many(d * h); i-- > 0;) put([x, from + rnd() * h, z0 + rnd() * d], [n, 0, 0]);
 }
 function palm(b, rnd, x, z, h, size) {
   const top = [x + (rnd() - 0.5) * 0.3, h, z + (rnd() - 0.5) * 0.3];
@@ -452,7 +614,7 @@ function palm(b, rnd, x, z, h, size) {
 
 /* ---- all of it ---- */
 /* o: {small, hour, sky}: sky comes from light.js. Returns the parts that must step aside when the camera stands behind them */
-export function buildPlace(group, { small, hour, sky }) {
+export function buildPlace(group, { small, hour, month, sky }) {
   const rnd = seeded('place'),
     { night, lamps, power } = sky,
     dusk = lamps ? 1 : 0,
@@ -461,7 +623,10 @@ export function buildPlace(group, { small, hour, sky }) {
     shine = 0.62 + 0.38 * night,
     glass = new MeshStandardMaterial({ map: panes(false), roughness: 0.16, metalness: 0, vertexColors: true, envMapIntensity: 1.5 }),
     glow = new MeshBasicMaterial({ map: panes(true), vertexColors: true }),
-    plain = o => new MeshStandardMaterial({ roughness: 0.94, metalness: 0, vertexColors: true, ...o }),
+    white = blank(),
+    flat = noBumps(),
+    plain = o => new MeshStandardMaterial({ map: white, roughness: 0.94, metalness: 0, vertexColors: true, ...o }),
+    aged = (o, wear) => weather(plain({ normalMap: flat, ...o }), wear),
     CELL = { door: 0, wide: 1, small: 2, long: 3 },
     /* a window or a balcony door; some have the light on */
     room = (b, turn, at, u0, u1, y0, y1, kind) => {
@@ -470,7 +635,7 @@ export function buildPlace(group, { small, hour, sky }) {
       if (rnd() < busy * (kind === 'small' ? 0.4 : 1)) {
         const k = rnd(),
           v = (0.5 + 0.75 * rnd()) * shine,
-          t = k < 0.62 ? [1, 0.74, 0.42] : k < 0.86 ? [1, 0.93, 0.8] : k < 0.95 ? [0.72, 0.86, 1] : [1, 0.55, 0.38];
+          t = k < 0.42 ? [1, 0.76, 0.46] : k < 0.72 ? [1, 0.93, 0.8] : k < 0.96 ? [0.86, 0.94, 1] : [1, 0.55, 0.38];
         b.face('glow', turn, at, u0, u1, y0, y1, { uv, tint: t.map(x => x * v) });
       } else b.face('glass', turn, at, u0, u1, y0, y1, { uv, tint: 0.8 + rnd() * 0.4 });
     },
@@ -495,51 +660,50 @@ export function buildPlace(group, { small, hour, sky }) {
       return m;
     },
     mats = {
-      plaster: weather(plain({ color: '#cbbca8' }), {
-        blot: 0.17,
-        streak: 0.16,
-        scale: 0.55,
-        /* damp has been painted over at the foot of the wall */
-        dirt: 'float e = 0.62 + 0.62 * noise3(vec3(vPlace.x * 0.8, 1.0, 3.0)) + 0.12 * noise3(vPlace * 5.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.072, 0.07), 1.0 - smoothstep(e - 0.03, e + 0.03, vPlace.y));',
-      }),
-      white: weather(plain({ color: '#e2dad0' }), { blot: 0.05, streak: 0.05, scale: 0.25 }),
-      cream: weather(plain({ color: '#d9ccb8' }), { blot: 0.08, streak: 0.08, scale: 0.4 }),
-      pearl: weather(plain({ color: '#e9e2d3', side: DoubleSide }), { blot: 0.07, streak: 0.1, scale: 0.5 }),
-      wall: weather(plain({ color: '#ffffff', map: wall(), normalMap: wallBumps() }), {
-        blot: 0.16,
-        streak: 0.1,
-        scale: 0.7,
-        /* where the paint has come off */
-        dirt: 'float e = smoothstep(0.66, 0.7, noise3(vPlace * vec3(1.0, 2.6, 1.5)) * 0.62 + noise3(vPlace * vec3(1.0, 7.0, 5.0)) * 0.38); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.76, 0.67), e * 0.32);',
-      }),
+      plaster: aged({ color: '#dfd0b2' }, { blot: 0.17, streak: 0.16, scale: 0.55, worn: 'damp' }),
+      white: aged({ color: '#e2dad0' }, { blot: 0.05, streak: 0.05, scale: 0.25 }),
+      cream: aged({ color: '#d9ccb8' }, { blot: 0.08, streak: 0.08, scale: 0.4 }),
+      pearl: aged({ color: '#e9e2d3' }, { blot: 0.07, streak: 0.1, scale: 0.5 }),
+      wall: aged({ color: '#ffffff', map: wall(), normalMap: wallBumps() }, { blot: 0.16, streak: 0.1, scale: 0.7, worn: 'peeled' }),
       tiger: plain({ map: tiger() }),
       lattice: plain({ map: lattice(), alphaTest: 0.4, side: DoubleSide, roughness: 0.6 }),
-      stone: weather(plain({ color: '#a49c90' }), { blot: 0.2, streak: 0.3, scale: 0.6 }),
-      rail: plain({ map: railing('#8f8478'), alphaTest: 0.35, side: DoubleSide, roughness: 0.6 }),
+      stone: aged({ color: '#a49c90' }, { blot: 0.2, streak: 0.3, scale: 0.6 }),
+      rail: plain({ map: railing('#b4908a'), alphaTest: 0.35, side: DoubleSide, roughness: 0.6 }),
       stripes: plain({ map: stripes() }),
+      chalky: aged({ color: '#e6e2da' }, { blot: 0.06, streak: 0.1, scale: 0.5 }),
+      rose: plain({ map: railing('#c39aa3'), alphaTest: 0.35, side: DoubleSide, roughness: 0.6 }),
+      pale_rail: plain({ map: railing('#cfc9bf'), alphaTest: 0.35, side: DoubleSide, roughness: 0.6 }),
+      waves: plain({ map: waves() }),
+      net: plain({ color: '#0f9d8e', roughness: 0.8, side: DoubleSide }),
       metal: plain({ roughness: 0.55 }),
-      cloth: plain({ side: DoubleSide }),
+      cloth: plain(),
+      shine: new MeshBasicMaterial({ map: white, vertexColors: true }),
+      land: plain({ color: lamps ? '#4a4d3c' : '#6d7158' }),
       glass,
       glow,
       bark: plain({ color: '#6b5a49', roughness: 1 }),
       leaf: foliage(leaves(96)),
       frond: foliage(frond()),
-      core: plain({ color: '#1c2715', roughness: 1 }),
+      core: plain({ map: thicket(), roughness: 1 }),
       vine: foliage(vines()),
       walk: plain({ map: paving(), roughness: 0.9 }),
     };
   mats.pale = plain({ map: mats.stripes.map, color: '#8d8a86' });
+  if (lamps) {
+    const at = { value: MASTS.flatMap(m => [m.x, MAST, m.z, 34]) };
+    for (const [key, m] of Object.entries(mats))
+      if (m.isMeshStandardMaterial && key !== 'land') stray(m, at, /leaf|frond|vine|core/.test(key));
+  }
 
   const sides = {},
     part = (name, make, hide) => {
       const b = new Bricks(),
-        g = group.clone(false);
-      g.clear();
+        g = new Group();
       make(b);
       for (const key of Object.keys(b.sets)) {
-        const thin = /rail|leaf|frond|vine|glass|glow|cloth|lattice/.test(key),
+        const thin = /rail|rose|leaf|frond|vine|glass|glow|shine|cloth|lattice/.test(key),
           m = b.mesh(key, mats[key], {
-            cast: power > 0.02 && !small && /plaster|leaf|bark|frond/.test(key) && name !== 'far',
+            cast: power > 0.02 && !small && /leaf|bark|frond|wall|pearl|cloth/.test(key) && name !== 'north' && name !== 'south',
             take: !thin,
           });
         g.add(m);
@@ -563,6 +727,24 @@ export function buildPlace(group, { small, hour, sky }) {
         [X + 8.6, X + 11.4],
       ])
         b.face('rail', 0, FACE + 0.2, x0, x1, 0.1, 1.15, { uv: [0, 0, (x1 - x0) / 1.35, 1], tint: 0.62 });
+      /* a green net on the fence keeps the balls off the windows */
+      const N = 26,
+        [a, c] = [4.6, 12.2],
+        edge = (i, y) => [a + ((c - a) * i) / N, y, z - 0.04 - 0.05 * Math.sin(i * 1.7 + y * 2) - 0.03 * Math.sin(i * 0.6)],
+        lift = i => 3.02 - 0.05 * Math.abs(Math.sin(i * 0.8)) + (i === 0 ? -0.35 : 0);
+      for (let i = 0; i < N; i++)
+        for (const [lo, hi] of [
+          [0, 0.33],
+          [0.33, 0.66],
+          [0.66, 1],
+        ]) {
+          const y = (k, h) => 0.24 + (lift(k) - 0.24) * h,
+            t = (k, h) => 0.78 + 0.13 * Math.sin(k * 2.1 + h * 4) + 0.12 * Math.sin(k * 0.7 + h * 9) + (h > 0.6 ? 0.1 : 0);
+          b.quad('net', edge(i, y(i, lo)), edge(i + 1, y(i + 1, lo)), edge(i + 1, y(i + 1, hi)), edge(i, y(i, hi)), {
+            n: [0, 0, 1],
+            tint: [t(i, lo), t(i + 1, lo), t(i + 1, hi), t(i, hi)].map(v => [v, v, v]),
+          });
+        }
       /* clipped hedges in front of the west wing, wild ones by the other */
       hedge(b, rnd, 13.6, 17.4, 0.95, -19.6, -18.2);
       hedge(b, rnd, 17.6, 21.6, 1.1, -19.9, -18.4);
@@ -576,23 +758,21 @@ export function buildPlace(group, { small, hour, sky }) {
       tree(b, rnd, 22.6, -27.5, 6, 5, { cards: 120, shade: 0.78 });
       tree(b, rnd, 33, -34, 7.4, 6, { cards: 110, shade: 0.95 });
     },
-    e => e.z < YARD.south - 0.3,
+    e => e.z < YARD.south + 0.05,
   );
   /* ---- north: behind him ---- */
   part(
     'north',
     b => {
-      behind(b, rnd, room);
-      b.quad('stone', [40, 0.012, YARD.north + 0.12], [-24, 0.012, YARD.north + 0.12], [-24, 0.012, 42], [40, 0.012, 42], {
-        n: [0, 1, 0],
-        tint: 0.62,
-      });
-      hedge(b, rnd, -7.6, 5.4, 0.85, YARD.north + 0.75, YARD.north + 1.5);
-      hedge(b, rnd, 11.6, 24.6, 0.85, YARD.north + 0.75, YARD.north + 1.5);
-      for (const x of [-6.2, -1.6, 3.4, 13.8, 18.7, 23.4])
-        tree(b, rnd, x + rnd(), YARD.north + 1.9, 2.8 + rnd() * 1.1, 1.7, { cards: 46, bare: 0.28 });
-      palm(b, rnd, 6.1, YARD.north + 1.7, 2.6, 1.7);
-      palm(b, rnd, 10.9, YARD.north + 1.8, 2.3, 1.6);
+      northTower(b, rnd, room);
+      const z = YARD.north;
+      b.quad('stone', [46, 0.012, z + 0.12], [-30, 0.012, z + 0.12], [-30, 0.012, 42], [46, 0.012, 42], { n: [0, 1, 0], tint: 0.2 });
+      clipped(b, rnd, -8.8, 23.6, z + 0.5, z + 1.75, 1.6, 3.36, small ? 34 : 62);
+      /* the railing of the small gardens, on a low wall */
+      b.box('chalky', -9, 24, 0, 0.5, z + 2.35, z + 2.5, { skip: 'b', tint: 0.17 });
+      b.face('pale_rail', 2, z + 2.42, -24, 9, 0.5, 1.42, { uv: [0, 0, 24.4, 1], tint: 0.34 });
+      for (let i = 0; i < 30; i++)
+        bush(b, rnd, -8.6 + rnd() * 32, 0.22 + rnd() * 0.2, z + 0.35 + rnd() * 1.7, 0.34, 0.26, 0.3, 8, 0.17, { shade: 0.34 });
     },
     e => e.z > YARD.north - 0.05,
   );
@@ -601,53 +781,42 @@ export function buildPlace(group, { small, hour, sky }) {
     'east',
     b => {
       const x = YARD.east;
-      b.quad('walk', [x - 7.2, 0.014, 46], [x - 0.35, 0.014, 46], [x - 0.35, 0.014, -40], [x - 7.2, 0.014, -40], {
+      waveWall(b, rnd, x - 0.55, -9.6, 17, 1.05);
+      waveWall(b, rnd, x - 5.9, -15.8, 20, 1.5);
+      /* the ramp, with its yellow line */
+      b.quad('stone', [x - 5.8, 0.02, 24], [x - 0.6, 0.02, 24], [x - 0.6, 0.02, -24], [x - 5.8, 0.02, -24], { n: [0, 1, 0], tint: 0.42 });
+      b.quad('cloth', [x - 5.2, 0.035, 24], [x - 5.05, 0.035, 24], [x - 5.05, 0.035, -24], [x - 5.2, 0.035, -24], {
         n: [0, 1, 0],
-        uv: [0, 0, 3.4, 43],
+        tint: [0.75, 0.5, 0.05],
       });
-      b.box('stone', x - 7.4, x - 7.2, 0, 0.14, -40, 46, { skip: 'Zzb', tint: 1.2 });
-      for (let z = -34; z < 44; z += 4.6)
-        for (const at of [x - 0.75, x - 6.8]) {
-          b.rod('metal', [at, 0, z], [at, 0.52, z], 0.055, 0.055, { sides: 9, tint: [0.86, 0.86, 0.84] });
-          b.rod(lamps ? 'glow' : 'metal', [at, 0.52, z], [at, 0.64, z], 0.06, 0.05, { sides: 9, tint: lamps ? [2.4, 2.2, 1.8] : 0.95 });
-        }
-      /* the low wall by the way in, with its striped cube */
-      b.box('cream', -15.9, -12.9, 0, 1.2, -21.1, -20.7, { skip: 'b' });
-      b.face('stripes', 0, -20.69, -15.6, -13.2, 0.2, 0.95, { uv: [0, 0, 1, 0.24], tint: 1.5 });
-      b.box('core', -12.9, -12.2, 0, 1.3, -21.2, -20.6);
-      b.box('cream', -13.15, -11.95, 1.3, 2.15, -21.4, -20.4, { tint: 1.05 });
-      for (const u of [-13.08, -12.52]) b.face('stripes', 0, -20.385, u, u + 0.5, 1.38, 2.07, { uv: [0, 0, 1, 0.4], tint: 1.1 });
+      /* green pavers and a round place to turn, with a clipped hedge along it */
+      b.quad('walk', [x - 17, 0.014, 46], [x - 6.2, 0.014, 46], [x - 6.2, 0.014, -40], [x - 17, 0.014, -40], {
+        n: [0, 1, 0],
+        uv: [0, 0, 5, 43],
+      });
+      hedge(b, rnd, x - 8, x - 6.8, 1.1, -13, 30, 16);
       for (let i = 0; i < (small ? 24 : 38); i++) {
         const h = 5 + rnd() * 4.4;
-        tree(b, rnd, x - 9.4 - rnd() ** 1.4 * 16, -44 + (i / (small ? 24 : 38)) * 92 + rnd() * 2, h, h * (0.66 + rnd() * 0.2), {
+        tree(b, rnd, x - 10.6 - rnd() ** 1.4 * 16, -44 + (i / (small ? 24 : 38)) * 92 + rnd() * 2, h, h * (0.66 + rnd() * 0.2), {
           cards: small ? 54 : 84,
           shade: 0.72 + rnd() * 0.24,
           bare: 0.24,
         });
       }
       for (let i = 0; i < 26; i++)
-        bush(b, rnd, x - 8.2 - rnd() * 1.6, 0.6, -38 + i * 3.1 + rnd(), 0.9, 0.62, 1.2, 20, 0.36, { shade: 0.8 });
-      /* the green canopy at the corner */
-      for (const px of [-15.6, -11.2]) for (const z of [19.5, 23.5]) b.rod('metal', [px, 0, z], [px, 2.7, z], 0.05, 0.05, { tint: 0.3 });
-      b.box('cloth', -16, -10.8, 2.7, 2.86, 19.1, 23.9, { tint: [0.1, 0.3, 0.18] });
+        bush(b, rnd, x - 9.6 - rnd() * 1.6, 0.6, -38 + i * 3.1 + rnd(), 0.9, 0.62, 1.2, 20, 0.36, { shade: 0.8 });
     },
-    e => e.x < YARD.east - 0.05,
+    e => e.x < YARD.east + 0.05,
   );
   /* ---- west: behind the second court ---- */
   part(
     'west',
-    b => wallWest(b, rnd),
-    e => e.x > YARD.west + 0.05,
+    b => wallWest(b, rnd, LUSH[month] ?? 0.6),
+    e => e.x > YARD.west - 0.05,
   );
 
   /* ---- the city in the haze ---- */
-  const flat = (geo, material, x, y, z) => {
-      const m = new Mesh(geo, material);
-      m.position.set(x, y, z);
-      group.add(m);
-      return m;
-    },
-    level = lamps ? 0.34 + 0.4 * (1 - night) : 0.62 + 0.12 * Math.min(3, power),
+  const level = lamps ? 0.34 + 0.4 * (1 - night) : 0.62 + 0.12 * Math.min(3, power),
     air = new Color(1, 1, 1).lerp(sky.haze, 0.25).multiplyScalar(level),
     far = [0, 1, 2, 3].map(
       k =>
@@ -741,11 +910,12 @@ export function buildPlace(group, { small, hour, sky }) {
         depthWrite: false,
       }),
       small_ = new Bricks();
-    for (let z = -34; z < 44; z += 4.6)
-      for (const at of [YARD.east - 0.75, YARD.east - 6.8])
-        small_.quad('pool', [at - 1.6, 0.03, z + 1.6], [at + 1.6, 0.03, z + 1.6], [at + 1.6, 0.03, z - 1.6], [at - 1.6, 0.03, z - 1.6], {
-          n: [0, 1, 0],
-        });
+    for (const [at, z] of [
+      [-17.6, 6],
+      [-17.6, 32],
+      [-7.7, 22.4],
+    ])
+      small_.quad('pool', [at - 4, 0.03, z + 4], [at + 4, 0.03, z + 4], [at + 4, 0.03, z - 4], [at - 4, 0.03, z - 4], { n: [0, 1, 0] });
     const m = small_.mesh('pool', pool, { take: false, order: 1 });
     sides.east.group.add(m);
     extra.push(spot);
@@ -757,19 +927,19 @@ export function buildPlace(group, { small, hour, sky }) {
     [-28, -40, 7, 1],
     [-17.6, 6, 6, 1],
     [-17.6, 32, 6, 1],
-    [30.4, -19.5, 6, 1],
+    [-7.7, 21.6, 6, 1],
+    [29.2, 13.5, 5, -1],
   ]) {
     mast.rod('metal', [x, 0, z], [x, h, z], 0.06, 0.045, { sides: 8, tint: [0.42, 0.42, 0.43] });
     mast.rod('metal', [x, h, z], [x + way * 1.5, h + 0.24, z], 0.035, 0.03, { sides: 6, tint: [0.42, 0.42, 0.43] });
-    mast.box(lamps ? 'glow' : 'metal', x + way * 0.95 - 0.28, x + way * 0.95 + 0.42, h + 0.1, h + 0.17, z - 0.1, z + 0.1, {
+    mast.box(lamps ? 'shine' : 'metal', x + way * 0.95 - 0.28, x + way * 0.95 + 0.42, h + 0.1, h + 0.17, z - 0.1, z + 0.1, {
       tint: lamps ? [3, 2.7, 2.1] : 0.7,
     });
     lampAt.push([x + way * 1.1, h, z]);
   }
-  for (const key of ['metal', 'glow']) {
-    const m = mast.mesh(key, key === 'glow' ? new MeshBasicMaterial({ vertexColors: true }) : mats[key]);
-    if (m) group.add(m);
-  }
+  /* the ground everything stands on */
+  mast.quad('land', [-450, -0.03, 450], [450, -0.03, 450], [450, -0.03, -450], [-450, -0.03, -450], { n: [0, 1, 0] });
+  for (const key of Object.keys(mast.sets)) group.add(mast.mesh(key, mats[key], { take: key !== 'shine' }));
   if (lamps)
     for (const p of lampAt) {
       const s = new Sprite(
@@ -779,15 +949,12 @@ export function buildPlace(group, { small, hour, sky }) {
           blending: AdditiveBlending,
           transparent: true,
           depthWrite: false,
+          fog: false,
         }),
       );
       s.position.set(...p);
       s.scale.setScalar(4.2);
       group.add(s);
     }
-  /* the ground everything stands on */
-  const land = flat(new PlaneGeometry(900, 900), plain({ color: lamps ? '#4a4d3c' : '#6d7158', vertexColors: false }), 0, -0.03, 0);
-  land.rotation.x = -Math.PI / 2;
-  land.receiveShadow = true;
-  return { sides, sway };
+  return { sides, sway, white, flat };
 }

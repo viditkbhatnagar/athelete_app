@@ -19,6 +19,7 @@ import {
   SpriteMaterial,
   Vector3,
 } from 'three';
+import { YARD } from './flight.js';
 import { halo } from './paint.js';
 
 /* more looks at the shadow map for every dot, so that soft edges come out smooth instead of grainy */
@@ -137,17 +138,21 @@ export function lightOf(hour, month) {
     ? `night ${roomsLit(hour)} ${MURK[month]}`
     : `${Math.round(high)} ${Math.round(x * 12)} ${high < 3 ? roomsLit(hour) : ''} ${air}`;
 }
-/* the masts at the side fences: where each stands and which part of the courts it lights */
+/* the masts at the side fences: where each stands, and which part of the courts it lights. The middle one on either side only glows:
+   its light is counted with that of its neighbours */
 export const MASTS = [
-  { x: -9.3, z: -7.6, to: [2, 0, -7.4], cd: 310, sharp: true },
-  { x: -9.3, z: 7.6, to: [2, 0, 7.4], cd: 310, sharp: true },
-  { x: 26.1, z: -7.6, to: [6, 0, -4.4], cd: 900 },
-  { x: 26.1, z: 7.6, to: [6, 0, 4.4], cd: 900 },
+  { x: 23.75, z: -7.2, to: [14.4, 0, -7.2], cd: 330, sharp: true },
+  { x: 23.75, z: 7.1, to: [14.4, 0, 7.2], cd: 330, sharp: true },
+  { x: -9.12, z: -7.3, to: [10.8, 0, -4.4], cd: 900 },
+  { x: -9.12, z: 7.5, to: [10.8, 0, 4.4], cd: 900 },
+  { x: 23.75, z: -0.2, to: [14.4, 0, -0.2] },
+  { x: -9.12, z: 0.2, to: [10.8, 0, 0.2] },
 ];
-export const MAST = 6.55; // how high the lamps hang
+export const MAST = 6.45; // how high the lamps hang
 
-/* o: {hour, month, small, gl}. Puts sky, haze, sun or floodlights into the scene; what has a place of its own goes into `group` */
-export function light(scene, group, { hour, month, small, gl }) {
+/* o: {hour, month, small, gl}. Puts sky, haze, sun or floodlights into the scene. Sky and sun go into `group`, whose middle is his court;
+   the lamps go into `yard`, which is measured as YARD is */
+export function light(scene, group, yard, { hour, month, small, gl }) {
   const sun = sunAt(hour, month),
     [top, mid, edge, glow, power] = between(SKY, sun.high),
     [warm] = between(WARM, sun.high),
@@ -180,8 +185,24 @@ export function light(scene, group, { hour, month, small, gl }) {
   if (lamps) {
     const spot = halo();
     for (const m of MASTS) {
+      const h = new Sprite(
+        new SpriteMaterial({
+          map: spot,
+          color: new Color('#dfe8ff').multiplyScalar(0.5 + 0.3 * night),
+          blending: AdditiveBlending,
+          transparent: true,
+          depthWrite: false,
+          fog: false,
+        }),
+      );
+      h.position.set(m.x + Math.sign(m.to[0] - m.x) * 0.5, MAST, m.z);
+      h.scale.setScalar(7);
+      h.renderOrder = 4;
+      halos.push(h);
+      yard.add(h);
+      if (!m.cd) continue;
       const s = new SpotLight('#f4f4f2', m.cd * (0.6 + 0.4 * night), 95, m.sharp ? 1.12 : 0.86, 0.8, 2);
-      s.position.set(m.x + Math.sign(m.to[0] - m.x) * 0.5, MAST, m.z);
+      s.position.copy(h.position);
       s.target.position.set(...m.to);
       if (m.sharp || !small) {
         s.castShadow = true;
@@ -194,22 +215,7 @@ export function light(scene, group, { hour, month, small, gl }) {
         s.shadow.camera.far = 60;
         casters.push({ light: s });
       }
-      group.add(s, s.target);
-      const h = new Sprite(
-        new SpriteMaterial({
-          map: spot,
-          color: new Color('#dfe8ff').multiplyScalar(0.5 + 0.3 * night),
-          blending: AdditiveBlending,
-          transparent: true,
-          depthWrite: false,
-          fog: false,
-        }),
-      );
-      h.position.copy(s.position);
-      h.scale.setScalar(7);
-      h.renderOrder = 4;
-      halos.push(h);
-      group.add(h);
+      yard.add(s, s.target);
     }
   }
 
@@ -224,7 +230,9 @@ export function light(scene, group, { hour, month, small, gl }) {
       return m;
     },
     lit = new Color('#ffffff').lerp(warm, 0.4).multiplyScalar(0.12 + power * 0.2);
-  round.add(dome(top, mid, edge, glow, way, night));
+  /* the eye soon gets used to the blue of the sky, so the shade is tinted by only half of it */
+  const plain = c => c.clone().lerp(new Color().setScalar(c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722), 0.55 * (1 - night));
+  round.add(dome(plain(top), plain(mid), plain(edge), glow, way, night));
   const floor = flat(
     new CircleGeometry(60, 32),
     new Color('#77736f').multiply(lamps ? new Color('#c9d2e6').multiplyScalar(0.62) : lit.clone().multiplyScalar(1.15)),
@@ -237,14 +245,16 @@ export function light(scene, group, { hour, month, small, gl }) {
     lamps ? new Color('#8f93a8').multiplyScalar(0.3 + 0.25 * (1 - night)) : lit.clone().multiplyScalar(0.95),
   );
   for (const [w, h, d, x, z] of [
-    [16, 66, 12, 3, -34],
-    [36, 66, 10, 3, -44],
-    [34, 66, 12, 9, 30],
-    [10, 5, 34, 36, 0],
+    [16, 66, 12, 3, -26],
+    [36, 66, 10, 3, -39],
+    [42, 52, 12, 12, 29],
+    [36, 3, 1.6, 7, 17.4],
+    [10, 8, 36, 36, -7],
   ])
-    flat(new BoxGeometry(w, h, d), wall, x, h / 2 - 1.6, z);
+    flat(new BoxGeometry(w, h, d), wall, x - YARD.home, h / 2 - 1.6, z);
   if (lamps)
-    for (const m of MASTS) flat(new SphereGeometry(m.sharp ? 0.9 : 1.1, 10, 8), new Color('#eef3ff').multiplyScalar(26), m.x, MAST, m.z);
+    for (const m of MASTS)
+      flat(new SphereGeometry(m.sharp ? 0.9 : 1.1, 10, 8), new Color('#eef3ff').multiplyScalar(26), m.x - YARD.home, MAST - 1.6, m.z);
   const env = gen.fromScene(round, 0.02, 0.1, 500);
   round.traverse(o => (o.geometry?.dispose(), o.material?.dispose()));
   gen.dispose();

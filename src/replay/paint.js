@@ -114,20 +114,49 @@ export const scuffs = () =>
     cloud(h * 1.5, h * 1.5, h * 0.48, h * 0.44, 0.035, 110);
   });
 
-/* a balcony railing: upright bars between two rails */
-export const railing = (colour, bars = 12) =>
-  painted(
-    256,
-    128,
+/* a balcony railing, 5.4 m of it: upright bars between two rails, and stretches where the bars are bent into waves */
+export const railing = colour => {
+  const t = painted(
+    1024,
+    192,
     (c, w, h) => {
+      const m = w / 5.4;
       c.clearRect(0, 0, w, h);
-      c.fillStyle = colour;
+      c.fillStyle = c.strokeStyle = colour;
       c.fillRect(0, 0, w, 11);
-      c.fillRect(0, h - 16, w, 8);
-      for (let i = 0; i < bars; i++) c.fillRect(((i + 0.5) / bars) * w - 2.5, 0, 5, h - 8);
+      c.fillRect(0, h * 0.17, w, 6);
+      c.fillRect(0, h - 17, w, 9);
+      const waves = [
+        [0.06, 1.02, 1],
+        [3.3, 4.26, -1],
+      ];
+      for (let x = 0.055; x < 5.4; x += 0.11)
+        if (!waves.some(([a, b]) => x > a && x < b)) c.fillRect(x * m - 2.6, h * 0.17, 5.2, h * 0.83 - 9);
+      for (const x of [0.02, 1.06, 3.26, 4.3]) c.fillRect(x * m - 4, 0, 8, h - 8);
+      c.lineWidth = 5.4;
+      for (const [a, b, way] of waves) {
+        c.save();
+        c.beginPath();
+        c.rect(a * m, h * 0.17, (b - a) * m, h * 0.83 - 9);
+        c.clip();
+        for (let k = -5; k < 9; k++) {
+          c.beginPath();
+          for (let i = 0; i <= 20; i++) {
+            const s = i / 20,
+              x = (way > 0 ? a + (b - a) * s : b - (b - a) * s) * m,
+              y = h * (0.17 + 0.135 * k + 0.95 * s * s) + Math.sin(s * 7 + k * 0.35) * h * 0.055;
+            c.lineTo(x, y);
+          }
+          c.stroke();
+        }
+        c.restore();
+      }
     },
     { repeat: [1, 1] },
   );
+  t.repeat.set(0.25, 1);
+  return t;
+};
 
 /* smooth noise on a grid that repeats after `rx` and `ry` cells */
 function cloth2(seed, rx, ry) {
@@ -180,6 +209,34 @@ export const tiger = () =>
   painted(256, 512, (c, w, h) => coat(c, w, h, { bands: 17, seed: 'tiger', twin: true, light: 'cdb98f', ink: '231d18' }), {
     repeat: [1, 1],
   });
+
+/* white plaster with long waves pressed into it, 1 m high and twice as wide */
+export const waves = () =>
+  painted(
+    256,
+    128,
+    (c, w, h) => {
+      const rnd = seeded('waves');
+      c.fillStyle = '#e9e5dc';
+      c.fillRect(0, 0, w, h);
+      for (let k = -9; k < 26; k++) {
+        const at = (k / 17) * h,
+          up = 8 + rnd() * 9,
+          turn = rnd() * 0.9;
+        for (const [ink, shift, thick] of [
+          ['rgba(60,54,46,.5)', 0, 3.4],
+          ['rgba(255,255,255,.75)', -2.6, 2],
+        ]) {
+          c.strokeStyle = ink;
+          c.lineWidth = thick;
+          c.beginPath();
+          for (let x = -4; x <= w + 4; x += 6) c.lineTo(x, at + shift + (x / w) * h * 0.55 - Math.sin((x / w) * 6.8 + turn) * up);
+          c.stroke();
+        }
+      }
+    },
+    { repeat: [1, 1] },
+  );
 
 /* a wall cast in the shape of long blocks, 4.8 m square: its colour and its bumps */
 const blocks = draw => (c, w, h) => {
@@ -286,10 +343,17 @@ function window_(c, w, h, panes, lit, seed) {
   for (let i = 0; i < 16; i++) {
     const x = rnd() * w;
     if (x > w * 0.3 && x < w * 0.72 && rnd() < 0.75) continue;
-    c.fillStyle = lit ? `rgba(120,90,60,${0.1 + rnd() * 0.18})` : `rgba(210,200,180,${0.06 + rnd() * 0.16})`;
+    c.fillStyle = lit ? `rgba(120,90,60,${0.05 + rnd() * 0.1})` : `rgba(210,200,180,${0.06 + rnd() * 0.16})`;
     c.fillRect(x, 0, 4 + rnd() * 9, h);
   }
-  c.strokeStyle = lit ? '#8d8a84' : '#e7e4dc';
+  if (lit) {
+    /* what stands in the room */
+    c.fillStyle = 'rgba(70,52,40,.34)';
+    c.fillRect(w * 0.06, h * 0.62, w * 0.34, h * 0.38);
+    c.fillStyle = 'rgba(40,34,32,.3)';
+    c.fillRect(w * 0.58, h * 0.72, w * 0.36, h * 0.28);
+  }
+  c.strokeStyle = lit ? '#a9a59d' : '#e7e4dc';
   c.lineWidth = 9;
   c.strokeRect(0, 0, w, h);
   c.lineWidth = 6;
@@ -331,6 +395,40 @@ export const leaves = tone =>
       }
     }
   });
+/* the skin of a clipped hedge, 1.6 m square: leaf upon leaf, darker further in */
+export const thicket = () =>
+  painted(
+    512,
+    512,
+    (c, w) => {
+      const rnd = seeded('thicket');
+      c.fillStyle = '#0b130b';
+      c.fillRect(0, 0, w, w);
+      for (let i = 0; i < 5200; i++) {
+        const d = i / 5200,
+          x = rnd() * w,
+          y = rnd() * w,
+          l = 6 + rnd() * 8,
+          t = rnd() * 6.283;
+        c.fillStyle = `hsl(${104 + rnd() * 26 - 13} ${24 + rnd() * 16}% ${Math.round(5 + 24 * d * (0.6 + 0.4 * rnd()))}%)`;
+        for (const [ox, oy] of [
+          [0, 0],
+          [x > w - 16 ? -w : 0, y > w - 16 ? -w : 0],
+        ]) {
+          c.save();
+          c.translate(x + ox, y + oy);
+          c.rotate(t);
+          c.beginPath();
+          c.moveTo(-l, 0);
+          c.quadraticCurveTo(0, -l * 0.6, l, 0);
+          c.quadraticCurveTo(0, l * 0.6, -l, 0);
+          c.fill();
+          c.restore();
+        }
+      }
+    },
+    { repeat: [1, 1] },
+  );
 export const frond = () =>
   painted(128, 512, (c, w, h) => {
     const rnd = seeded('frond');
@@ -505,11 +603,18 @@ export const halo = () =>
     c.fillRect(0, 0, w, h);
   });
 
+/* a plain surface: one white dot, and one that is flat. Every surface has a picture and bumps, if only these, so that all of them can share
+   the same shader; the first time, a graphics card needs a moment for each different one */
+export const blank = () => painted(2, 2, (c, w, h) => ((c.fillStyle = '#fff'), c.fillRect(0, 0, w, h)));
+export const noBumps = () => painted(2, 2, (c, w, h) => ((c.fillStyle = 'rgb(128,128,255)'), c.fillRect(0, 0, w, h)), { linear: true });
+
+const WORN = ['', 'damp', 'peeled', 'rubbed', 'smeared'];
 /* age and weather over a large surface: blotches, streaks running down walls, scuffs. It is worked out from the place itself, so it
-   never repeats like a tile would */
-export function weather(m, { blot = 0.08, streak = 0, scale = 0.35, dirt = '' } = {}) {
+   never repeats like a tile would. `worn`: damp painted over at the foot of a wall, paint that has come off, or yellow paint rubbed down
+   to the concrete */
+export function weather(m, { blot = 0.08, streak = 0, scale = 0.35, worn = '' } = {}) {
   m.onBeforeCompile = s => {
-    s.uniforms.wear = { value: [blot * 2, streak, scale] };
+    s.uniforms.wear = { value: [blot * 2, streak, scale, WORN.indexOf(worn)] };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvPlace = transformed;');
@@ -518,7 +623,7 @@ export function weather(m, { blot = 0.08, streak = 0, scale = 0.35, dirt = '' } 
         '#include <common>',
         `#include <common>
 varying vec3 vPlace;
-uniform float wear[3];
+uniform float wear[4];
 float hash3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x), mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y),
@@ -531,9 +636,54 @@ float noise3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * 
   float n = noise3(w) * 0.55 + noise3(w * 2.7 + 4.0) * 0.3 + noise3(w * 7.1 + 9.0) * 0.15;
   diffuseColor.rgb *= 1.0 + (n - 0.5) * wear[0];
   if (wear[1] > 0.0) diffuseColor.rgb *= 1.0 - wear[1] * smoothstep(0.5, 0.95, noise3(vec3(vPlace.x * 2.6, vPlace.y * 0.16, vPlace.z * 2.6)));
-  ${dirt} }`,
+  if (wear[3] == 1.0) {
+    float e = 0.62 + 0.62 * noise3(vec3(vPlace.x * 0.8, 1.0, 3.0)) + 0.12 * noise3(vPlace * 5.0);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.155, 0.135), 1.0 - smoothstep(e - 0.03, e + 0.03, vPlace.y));
+  } else if (wear[3] == 2.0) {
+    float e = smoothstep(0.66, 0.7, noise3(vPlace * vec3(1.0, 2.6, 1.5)) * 0.62 + noise3(vPlace * vec3(1.0, 7.0, 5.0)) * 0.38);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.76, 0.67), e * 0.32);
+  } else if (wear[3] == 3.0) {
+    float e = smoothstep(0.52, 0.6, noise3(vPlace * 1.7 + 20.0) * 0.6 + noise3(vPlace * 6.0) * 0.4);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.39, 0.34), e * 0.85);
+  } else if (wear[3] == 4.0) {
+    /* a hard court: rubbed pale where feet and balls go, in smears of a hand's breadth and in clouds of a stride */
+    float a = noise3(vPlace * vec3(1.7, 1.0, 1.4) + 7.0), b = noise3(vPlace * vec3(7.3, 1.0, 5.1) + 3.0), d = noise3(vPlace * vec3(23.0, 1.0, 15.0)), f = noise3(vPlace * vec3(61.0, 1.0, 47.0));
+    diffuseColor.rgb *= 1.0 + 0.3 * smoothstep(0.45, 0.85, a * 0.24 + b * 0.32 + d * 0.3 + f * 0.14) - 0.13 * smoothstep(0.48, 0.2, a * 0.35 + b * 0.4 + d * 0.25);
+  } }`,
       );
   };
-  m.customProgramCacheKey = () => 'weather' + dirt;
+  m.customProgramCacheKey = () => 'weather';
+  return m;
+}
+/* after dark the floodlights also reach what stands round the courts, further than the cone that is drawn with shadows. `lamps`: a uniform
+   with [x, y, z, strength] for each, measured as the vertices are. `soft`: leaves are lit from the side as well */
+export function stray(m, lamps, soft) {
+  const was = m.onBeforeCompile,
+    key = m.customProgramCacheKey(),
+    n = lamps.value.length / 4;
+  m.onBeforeCompile = (s, gl) => {
+    was.call(m, s, gl);
+    s.uniforms.lampsAt = lamps;
+    const known = s.vertexShader.includes('varying vec3 vPlace');
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>\n${known ? '' : 'varying vec3 vPlace;\n'}varying vec3 vFace;`)
+      .replace('#include <project_vertex>', `#include <project_vertex>\n${known ? '' : 'vPlace = transformed;\n'}vFace = objectNormal;`);
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>\n${known ? '' : 'varying vec3 vPlace;\n'}varying vec3 vFace;\nuniform vec4 lampsAt[${n}];`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+{ float sum = 0.0; vec3 face = normalize(vFace);
+  for (int i = 0; i < ${n}; i ++) { vec3 d = lampsAt[i].xyz - vPlace; float q = dot(d, d) + 26.0, c = dot(face, d) / sqrt(q); sum += lampsAt[i].w * max(${soft ? 'c * 0.65 + 0.35' : 'c'}, 0.0) / q; }
+  /* and the lit ground throws some of it up again */
+  vec2 off = vPlace.xz - vec2(7.6, 0.0);
+  sum += (0.5 - 0.5 * face.y) * 0.16 / (1.0 + dot(off, off) / 900.0 + vPlace.y * vPlace.y / 200.0);
+  totalEmissiveRadiance += diffuseColor.rgb * sum * vec3(0.95, 0.97, 1.0); }`,
+      );
+  };
+  m.customProgramCacheKey = () => key + 'stray' + n + !!soft;
   return m;
 }

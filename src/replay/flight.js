@@ -1,6 +1,9 @@
 // How a tennis ball flies: gravity, air drag and the pull of its spin, then the bounce. Metres, seconds, kilometres an hour at the racket.
 // The court lies flat on y = 0 with the net at z = 0. He plays from z > 0 and hits toward −z.
 export const COURT = { half: 11.885, service: 6.4, single: 4.115, double: 5.485, net: 0.914, post: 1.07 };
+/* The fence round the two courts, measured from the middle of the eastern one; the other lies `gap` metres to the west. He plays on the
+   western one, by the wall: its middle, `home`, is the middle of everything that is worked out for the players. */
+export const YARD = { east: -9.2, west: 23.85, south: -16.9, north: 16.4, gap: 15.24, home: 15.24, high: 2.95 };
 /* the net hangs lower in the middle */
 export const netAt = x => COURT.net + (COURT.post - COURT.net) * Math.min(1, Math.abs(x) / 6.4);
 const MASS = 0.0577,
