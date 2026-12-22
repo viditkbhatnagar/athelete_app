@@ -625,12 +625,12 @@ function makeReader() {
     workouts.sort((a, b) => a.t0 - b.t0);
     const keep = [];
     for (const x of workouts) {
-      // the same run saved twice (Watch and Strava, say): keep the watch's copy
+      // the same run saved twice (Watch and Strava, or one app writing it twice): keep the watch's copy, or the fuller one
       const y = keep.find(
         k =>
           k.t1 > x.t0 &&
           Math.min(k.t1, x.t1) - Math.max(k.t0, x.t0) > 0.6 * Math.min(k.t1 - k.t0, x.t1 - x.t0) &&
-          k.src !== x.src &&
+          (k.src !== x.src || (k.t0 === x.t0 && k.type === x.type)) &&
           keep.indexOf(k) >= keep.length - 6,
       );
       if (!y) {

@@ -503,8 +503,11 @@ function derive(d, set, swing = []) {
   D.rest = +set.hrRest || D.mean('rhr', L - 29, L)?.m || 60;
   D.lim = D.hrMax ? [0.6, 0.7, 0.8, 0.9].map(f => Math.round(D.rest + (D.hrMax - D.rest) * f)) : null;
   const zoneOf = b => D.lim.reduce((z, l) => z + (b >= l ? 1 : 0), 0);
-  const sv = joinSwing(d.sessions, swing);
-  D.ses = [...d.sessions, ...sv.only]
+  const once = new Map(); // summaries made before the reader caught this can still hold a session twice
+  for (const s of d.sessions) if (!once.has(s.id) || (s.km && !once.get(s.id).km)) once.set(s.id, s);
+  const own = [...once.values()],
+    sv = joinSwing(own, swing);
+  D.ses = [...own, ...sv.only]
     .map(s => (D.hrMax && trimmed(s, D.rest, D.hrMax)) || s)
     .map(s => {
       const o = { shots: sv.shots.get(s.id) ?? null, ...s, i: dn(s.d) - s0, g: groupOf(s.ty), nm: sportName(s.ty, s.in), min: s.s / 60 };

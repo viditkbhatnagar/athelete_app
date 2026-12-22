@@ -89,6 +89,16 @@ test('reads a 12-hour clock and distances in miles', async () => {
   );
   assert.ok(Math.abs(d.sessions[0].km - 4.99) < 0.01);
 });
+test('keeps the fuller copy when one app saves a session twice', async () => {
+  const copy = (seconds, stats) =>
+      ` <Workout workoutActivityType="HKWorkoutActivityTypeTennis" duration="${seconds / 60}" durationUnit="min" sourceName="Court app" startDate="2026-12-20 19:18:29 +0530" endDate="2026-12-20 20:41:${seconds % 60} +0530">\n${stats}\n </Workout>`,
+    stat = (type, attrs) => `  <WorkoutStatistics type="HKQuantityTypeIdentifier${type}" ${attrs}/>`,
+    heart = stat('HeartRate', 'average="127" minimum="90" maximum="169" unit="count/min"'),
+    full = [heart, stat('DistanceWalkingRunning', 'sum="3.24" unit="km"'), stat('ActiveEnergyBurned', 'sum="716" unit="kcal"')].join('\n'),
+    d = await reader.readExport(wrap(copy(5000, full) + '\n' + copy(5010, heart)));
+  assert.equal(d.sessions.length, 1);
+  assert.equal(d.sessions[0].km, 3.24);
+});
 test('says what is wrong with a file it cannot use', async () => {
   const fails = (blob, message) => assert.rejects(reader.readExport(blob), { message });
   await fails(new Blob(['hello, not a zip']), 'not-zip');

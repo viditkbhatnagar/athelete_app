@@ -46,3 +46,8 @@ test('long sessions that stay hard are left alone', () => {
     [300, 360],
   );
 });
+test('a session saved twice counts once', () => {
+  const D = look(summary({ sessions: [{ ...tennis, km: undefined }, tennis] }));
+  assert.equal(D.ses.length, 1);
+  assert.equal(D.ses[0].km, 2.9);
+});

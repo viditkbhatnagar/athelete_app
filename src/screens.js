@@ -1766,7 +1766,7 @@ const SCR = {
             ],
             ['Days', int(D.n)],
             ['Records read', int(d.counts.records)],
-            ['Workouts', int(d.sessions.length)],
+            ['Workouts', int(D.ses.filter(s => !s.sv).length)],
             ['Doubles removed', int(d.counts.doubles)],
             ['Left running', left ? int(left) : null],
           ]),
