@@ -4,9 +4,11 @@ import { loadBody } from './figure.js';
 import { V } from './body.js';
 import { buildCourt } from './court.js';
 import { lightOf, smoothShadows } from './light.js';
-import { at, dribble } from './flight.js';
-import { mark, patch, shade, tennisBall, Trail } from './kit.js';
+import { at, dribble, fly } from './flight.js';
+import { advise, pathOf } from './coach.js';
+import { mark, patch, Ribbon, shade, tennisBall, Trail } from './kit.js';
 import { Person } from './person.js';
+import { relive } from './film.js';
 import { play } from './rally.js';
 import { BOUNCES } from './strokes.js';
 import { Track } from './track.js';
@@ -26,13 +28,15 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v)),
     const s = clamp((x - a) / (b - a), 0, 1);
     return s * s * (3 - 2 * s);
   },
-  /* when the ball leaves the hand before a serve, and before the first ball of a warm-up rally */
-  TOSS = { serve: 0.92, forehand: 0.44 };
+  /* how long before the hit the ball leaves the hand: in a serve, and in the first ball of a warm-up rally */
+  TOSS = { serve: 0.92, forehand: 0.44 },
+  tossOf = h => (h.take?.toss ? h.take.toss / (h.rate || 1) : (TOSS[h.kind] ?? 0.44));
 /* what he can wear */
 export const KIT = {
-  white: { name: 'White', shirt: '#ecebe6', trim: '#24344f', shorts: '#1d2736' },
-  black: { name: 'Black', shirt: '#17191d', trim: '#17191d', shorts: '#d6d2c7', shoes: '#4a4a4c' },
-  blue: { name: 'Blue', shirt: '#2f6fa8', trim: '#e8e8e4', shorts: '#20242c' },
+  teal: { name: 'Turquoise', shirt: '#b2e4ea', trim: '#aadde4', shorts: '#131c44', pair: 'shoe2' },
+  blue: { name: 'Blue', shirt: '#2450a8', trim: '#224a9c', shorts: '#19233f', pair: 'shoe2' },
+  white: { name: 'White', shirt: '#ecebe6', trim: '#ecebe6', shorts: '#1d2736' },
+  black: { name: 'Black', shirt: '#17191d', trim: '#17191d', shorts: '#d6d2c7', pair: 'shoe2' },
 };
 export const VIEWS = { court: 'Court', behind: 'Behind', side: 'Side', close: 'Close', eyes: 'Your eyes' };
 
@@ -51,7 +55,7 @@ export class Stage {
     this.eye = null;
   }
   /* the player, the court and the light of one session. What is already there and would come out the same is kept */
-  async set(list, { height = 1.83, left = false, hour = 19, month = 11, ground = 'home', kit = 'white', at: from = 'replay/' } = {}) {
+  async set(list, { height = 1.83, left = false, hour = 19, month = 11, ground = 'home', kit = 'teal', at: from = 'replay/' } = {}) {
     this.body ||= await loadBody(from);
     const where = [ground, lightOf(hour, month)].join('|'),
       who = [height, left, kit].join('|');
@@ -66,6 +70,10 @@ export class Stage {
       this.trail = new Trail(this.scene);
       this.marks = { me: mark('#ffffff'), opp: mark('#ffd166') };
       this.scene.add(this.ball, this.under.mesh, this.marks.me, this.marks.opp);
+      /* the coach's two lines, where each comes down, and the spot from which the ball is met better */
+      this.lines = { played: new Ribbon(this.scene, '#ffffff'), best: new Ribbon(this.scene, '#8df06a') };
+      this.spots = { played: mark('#ffffff'), best: mark('#8df06a'), stand: mark('#8df06a') };
+      this.scene.add(...Object.values(this.spots));
       this.where = where;
       this.who = null;
     }
@@ -74,16 +82,17 @@ export class Stage {
       this.me = new Person(this.scene, this.body, {
         height,
         left,
-        looks: KIT[kit] || KIT.white,
-        frame: '#1f2329',
-        grip: '#e0472e',
+        looks: { skin: '#d6d1c3', hair: '#6c6763', beard: 0.72, ...(KIT[kit] || KIT.teal) },
+        frame: '#17181b',
+        grip: '#c8cac6',
         shade: this.dark,
-        wears: true,
+        wrist: 'r',
+        specs: true,
       });
       this.opp = new Person(this.scene, this.body, {
         height: 1.85,
         far: true,
-        looks: { skin: '#d9ddcf', shirt: '#33506b', trim: '#33506b', shorts: '#d9d8d2', hair: '#e8c8a0' },
+        looks: { skin: '#cfd2c4', shirt: '#7d2f38', trim: '#7d2f38', shorts: '#23262d', hair: '#a89880', cut: 'hair2' },
         frame: '#e8e8e4',
         grip: '#2b6fb3',
         shade: this.dark,
@@ -95,25 +104,86 @@ export class Stage {
     this.rallies = new Map();
     this.now = null;
     this.eye = null;
+    this.told = null;
+    await this.warm();
+  }
+  /* gets the graphics card ready for every material while the page can still answer; without this the first picture stops it for seconds */
+  async warm() {
+    this.scene.traverse(o => {
+      for (const m of [o.material].flat()) if (m?.transparent) m.forceSinglePass = true;
+    });
+    try {
+      await this.gl.compileAsync(this.scene, this.camera);
+    } catch {
+      /* then they are made at the first picture, as usual */
+    }
   }
   /* worked out when it is first needed; the last few are kept */
   rally(i) {
     let r = this.rallies.get(i);
     if (!r) {
-      const plan = play(this.list, i, { ...this.o, other: 1.85 });
+      const plan = (this.list.film ? relive : play)(this.list, i, { ...this.o, other: 1.85 });
       r = { plan, me: new Track(plan, 'me', this.o), opp: new Track(plan, 'opp', { height: 1.85 }) };
       const first = plan.hits[0],
-        by = first.who;
+        by = first.who,
+        own = r[by].mine[0];
       r.first = {
         by,
         t: first.t,
-        off: first.t - TOSS[first.kind],
+        off: first.t - tossOf(own),
         drops: first.kind === 'serve' ? BOUNCES.map(b => b.map(x => first.t + x)) : [],
       };
       this.rallies.set(i, r);
       if (this.rallies.size > 6) this.rallies.delete(this.rallies.keys().next().value);
     }
     return r;
+  }
+  /* what the coach says about one of his hits; worked out once */
+  advice(i, h) {
+    const r = this.rally(i);
+    r.told ||= new Map();
+    if (!r.told.has(h))
+      r.told.set(
+        h,
+        advise(r.plan, r.plan.hits.indexOf(h), (who, t) => r[who].root(t), { height: this.o.height }),
+      );
+    return r.told.get(h);
+  }
+  /* shows it on the court; null takes it away */
+  hint(h, a) {
+    this.told = a && {
+      a,
+      played: a.played && h.flight.path.slice(0, Math.round((h.flight.hits[0]?.t ?? h.flight.end) / h.flight.dt) + 1),
+      best: pathOf(a.p, a.best, fly).path,
+    };
+    if (this.told) {
+      const p = this.told.best,
+        n = p.findIndex((x, i) => i > 4 && x[1] < 0.036);
+      if (n > 0) this.told.best = p.slice(0, n + 1);
+    }
+  }
+  coach(eye) {
+    const x = this.told,
+      put = (k, at, wide, long, strong) => {
+        const m = this.spots[k];
+        m.visible = !!at;
+        if (!at) return;
+        m.position.set(at[0], 0.013, at[1]);
+        m.scale.set(wide / 0.125, long / 0.125, 1);
+        m.material.opacity = strong;
+      };
+    this.lines.played.draw(x?.played, eye, 0.0022, 0.8);
+    this.lines.best.draw(x?.best, eye, 0.0032, 0.95);
+    if (!x) {
+      for (const k of ['played', 'best', 'stand']) put(k);
+      return;
+    }
+    const s = x.a.best.spread,
+      l = x.a.played?.land;
+    put('best', [clamp(s.x, -5, 5), s.z], Math.max(0.4, s.sx), Math.max(0.4, s.sz), 0.8);
+    put('played', l && l[1] < 0 && [l[0], l[1]], 0.26, 0.26, 0.9);
+    const w = x.a.when;
+    put('stand', w && [w.p[0] - (x.a.kind === 'forehand' ? 0.85 : -0.85), w.p[2] + 0.45], 0.34, 0.34, 0.95);
   }
   /* the ball on the court while it flies; null while it lies in a hand */
   flying(r, t) {
@@ -228,8 +298,15 @@ export class Stage {
             .addScaledVector(ahead, 0.45 - 0.2 * near);
         return { eye: e, to: to.normalize().multiplyScalar(4).add(e), fov: tall ? 88 : 74, own: true };
       }
-      default:
-        return { eye: V(x * 0.12, tall ? 8 : 6.2, tall ? 25.5 : 23.2), to: V(x * 0.06, 0.2, tall ? 3.4 : 3.1), fov: tall ? 50 : 36 };
+      default: {
+        /* it steps back with him when he stands far behind the line */
+        const back = Math.max(0, z - 12.6);
+        return {
+          eye: V(x * 0.12, (tall ? 8 : 6.2) + back * 0.15, (tall ? 25.5 : 23.2) + back * 1.1),
+          to: V(x * 0.06, 0.2, (tall ? 3.4 : 3.1) + back * 0.55),
+          fov: tall ? 50 : 36,
+        };
+      }
     }
   }
   /* one picture. dt: seconds since the last one; 0 puts the camera straight where it belongs */
@@ -273,6 +350,7 @@ export class Stage {
     this.camera.setViewOffset(w, h, right / 2, (bottom - top) / 2, w, h);
     /* in his own eyes the head must not be in the way */
     for (const m of this.me.figure.meshes) m.visible = !a.own || /shirt|shorts|shoes|skin/.test(m.name);
+    if (this.me.specs) this.me.specs.visible = !a.own;
     if (a.own) this.camera.near = 0.13;
     else this.camera.near = 0.06;
 
@@ -304,6 +382,7 @@ export class Stage {
         k.material.opacity = 0.85 * (1 - soft(0.7, 1.6, since));
       }
     }
+    this.coach(eye);
     this.shadows();
     this.court.sway.value = this.breeze = (this.breeze || 0) + dt;
     this.court.clear(eye);

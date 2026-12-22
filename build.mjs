@@ -2,12 +2,13 @@
 import { cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { verdict } from './tools/coach.mjs';
 
 const at = path => new URL(path, import.meta.url);
 const read = name => readFileSync(at(`src/${name}`), 'utf8').trimEnd();
 
 const reader = read('reader.js');
-const app = [
+const app = `const COACH = ${JSON.stringify(verdict())};\n\n${[
   'core.js',
   'charts.js',
   'relive.js',
@@ -21,7 +22,7 @@ const app = [
   'app.js',
 ]
   .map(read)
-  .join('\n\n');
+  .join('\n\n')}`;
 for (const [name, code] of Object.entries({ reader, app })) {
   if (/<\/script|<!--/i.test(code)) throw new Error(`${name}: this text would close the page's script tag early`);
 }

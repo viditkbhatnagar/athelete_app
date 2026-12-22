@@ -1,5 +1,7 @@
 // The replay window: picks a session, plays its shots one after another and lets him go to any of them.
 import css from './replay.css';
+import { explain, MODEL } from './coach.js';
+import { filmList } from './film.js';
 import { GROUND } from './court.js';
 import { NAMES, shotList, USUAL } from './rally.js';
 import { KIT, Stage, VIEWS } from './stage.js';
@@ -31,18 +33,36 @@ const GROUPS = {
     tune: '<path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/>',
     sound: '<path d="M4.500 9.500v5h3.500l4.500 4v-13l-4.500 4zM16 9a4.500 4.500 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11"/>',
     mute: '<path d="M4.500 9.500v5h3.500l4.500 4v-13l-4.500 4zM16.500 9.500l5 5M21.500 9.500l-5 5"/>',
+    coach: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.600"/><path d="M12 12h.01"/>',
   },
   ic = k =>
     `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`;
 
-/* box: the dialog. o: {sessions, id, full(id), set, save(set), base, still} */
+/* the rallies that were read from a video of him: the one session where every shot is his own */
+const FILM = { id: 'film', label: 'From your video' };
+function filmed() {
+  const list = filmList(),
+    n = list.shots.length;
+  return {
+    s: {
+      id: FILM.id,
+      hour: 20,
+      month: 11,
+      sum: `${n} shots in ${list.rallies.length} rallies`,
+      src: `Read from your own video: where you met each ball, how it came and left, and how you moved. ${n - list.shots.filter(x => x.seen).length} of the ${n} flights were partly out of the picture and join what was seen before and after. Speeds are within about a tenth. The other player’s place is worked out from the ball.`,
+    },
+    list,
+  };
+}
+
+/* box: the dialog. o: {sessions, id, full(id), set, save(set), base, still, coach} */
 export function open(box, o) {
   const small = Math.min(screen.width, screen.height) < 700,
-    sessions = o.sessions,
+    sessions = [...o.sessions, FILM],
     choice = {
       hand: 'right',
       height: null,
-      kit: 'white',
+      kit: 'teal',
       ground: 'home',
       ...o.set,
       mix: { ...USUAL.mix, ...o.set?.mix },
@@ -57,12 +77,12 @@ export function open(box, o) {
     document.head.append(e);
   }
   const years = {};
-  for (const x of sessions) (years[x.year] ||= []).push(x);
+  for (const x of o.sessions) (years[x.year] ||= []).push(x);
   box.innerHTML = `<div class="rp wait">
     <canvas class="rp-view" role="img" aria-label="Tennis court with both players"></canvas>
     <div class="rp-fade on" role="status"><p>Setting up the court…</p></div>
     <header class="rp-top">
-      <div class="rp-pick"><button type="button" data-k="older" aria-label="Session before this one">${ic('left')}</button><select aria-label="Session">${Object.keys(
+      <div class="rp-pick"><button type="button" data-k="older" aria-label="Session before this one">${ic('left')}</button><select aria-label="Session"><optgroup label="Filmed"><option value="${FILM.id}">${FILM.label}</option></optgroup>${Object.keys(
         years,
       )
         .sort((a, b) => b - a)
@@ -77,7 +97,7 @@ export function open(box, o) {
         .join(
           '',
         )}</select><button type="button" data-k="newer" aria-label="Session after this one">${ic('right')}</button><p class="rp-sum"></p></div>
-      <div class="rp-tools"><button type="button" data-k="sound" aria-pressed="false" aria-label="Sound" title="Sound">${ic('mute')}</button><button type="button" data-k="tune" aria-expanded="false" title="Your game">${ic('tune')}<span>Your game</span></button><button type="button" data-k="list" aria-expanded="false" title="All shots">${ic('list')}<span>All shots</span></button><button type="button" data-k="close" aria-label="Close">${ic('close')}</button></div>
+      <div class="rp-tools"><button type="button" data-k="sound" aria-pressed="false" aria-label="Sound" title="Sound">${ic('mute')}</button><button type="button" data-k="tune" aria-expanded="false" title="Your game">${ic('tune')}<span>Your game</span></button><button type="button" data-k="list" aria-expanded="false" title="All shots">${ic('list')}<span>All shots</span></button><button type="button" data-k="coach" aria-expanded="false" title="Coach">${ic('coach')}<span>Coach</span></button><button type="button" data-k="close" aria-label="Close">${ic('close')}</button></div>
     </header>
     <div class="rp-now"><p class="kind"></p><p class="fast"><span>about</span><b></b><span>km/h</span></p><p class="when"></p></div>
     <aside class="rp-side" hidden></aside>
@@ -107,8 +127,11 @@ export function open(box, o) {
   async function take(id, n = 1) {
     state.busy = true;
     fade.classList.add('on');
-    s = await o.full(id);
-    list = shotList(s, choice);
+    if (id === FILM.id) ({ s, list } = filmed());
+    else {
+      s = await o.full(id);
+      list = shotList(s, choice);
+    }
     shots = list.shots;
     const at = sessions.findIndex(x => x.id === id);
     pick.value = id;
@@ -123,8 +146,8 @@ export function open(box, o) {
       stage.view = state.view;
     }
     await stage.set(list, {
-      height: (choice.height || s.height || 180) / 100,
-      left: choice.hand === 'left',
+      height: (choice.height || s.height || 183) / 100,
+      left: choice.hand === 'left' && !list.film,
       kit: choice.kit,
       hour: s.hour,
       month: s.month,
@@ -134,9 +157,9 @@ export function open(box, o) {
     if (state.closed) return stage.dispose();
     rp.classList.remove('wait');
     size();
-    if (!side.hidden) panel(side.dataset.is);
     state.busy = false;
     show(Math.min(n, shots.length));
+    if (!side.hidden) panel(side.dataset.is);
     stripe();
   }
   /* ---- where the replay is ---- */
@@ -217,6 +240,7 @@ export function open(box, o) {
       .filter(Boolean)
       .join(', ');
     now.style.setProperty('--c', GROUPS[groupOf(shot.kind)][2]);
+    coach();
     range.value = shot.n;
     range.setAttribute('aria-valuetext', `Shot ${shot.n}, ${NAMES[shot.kind]}, about ${int(shot.kmh)} km/h`);
     range.style.setProperty('--at', `${((shot.n - 1) / Math.max(1, shots.length - 1)) * 100}%`);
@@ -230,6 +254,49 @@ export function open(box, o) {
         ol.scrollTop = row.parentNode.offsetTop - ol.clientHeight * 0.4;
       }
     }
+  }
+
+  /* ---- the coach: what the ball asked for, beside what he played ---- */
+  const ROWS = [
+    ['speed', 'Speed'],
+    ['lift', 'Upward angle'],
+    ['side', 'Direction'],
+    ['deep', 'Lands past the net'],
+    ['in', 'Goes in'],
+    ['run', 'Other player runs'],
+    ['win', 'Wins the point'],
+  ];
+  function coach() {
+    const on = side.dataset.is === 'coach' && !side.hidden;
+    if (!stage?.now && !on) return;
+    if (!on) return stage.hint(null);
+    const shot = shots[state.n - 1];
+    if (!list.film) {
+      /* his recorded sessions were doubles, and rebuilt from totals: nothing there is his to be judged */
+      stage.hint(null);
+      side.innerHTML = `<div class="rp-coach" tabindex="-1"><h2>Coach</h2><p>The coach works on the rallies from your video, where every shot is really yours. Your recorded sessions were doubles, and it only knows one against one.</p><button type="button" class="rp-text" data-take="${FILM.id}">Open your filmed shots</button></div>`;
+      return wake();
+    }
+    const h = hitOf(state.n),
+      a = stage.advice(shot.rally, h);
+    stage.hint(h, a);
+    const x = a && explain(a, stage.o.height),
+      most = (o.coach?.most || []).slice(0, 6),
+      line = (c, t, p) => `<section style="--c:${c}"><h3>${t}</h3><p>${esc(p)}</p></section>`,
+      table = x && (x.table.played ? ['played', 'best'] : ['best']);
+    side.innerHTML = `<div class="rp-coach" tabindex="-1"><h2>Shot ${int(shot.n)}</h2>${
+      !x
+        ? `<p>${shot.feed ? 'You dropped this ball yourself, so there was nothing to answer.' : 'There is no advice for this one.'} Go on to the next shot.</p>`
+        : `${line('#fff', 'You played', x.you)}${line('#8df06a', x.fine ? 'Best choice' : 'Better', x.needed)}
+      <table><thead><tr><td></td>${table.map(k => `<th scope="col">${k === 'played' ? 'You' : x.fine ? 'Next best' : 'Better'}</th>`).join('')}</tr></thead><tbody>${ROWS.map(
+        ([k, n]) => `<tr><th scope="row">${n}</th>${table.map(c => `<td>${esc(x.table[c][k])}</td>`).join('')}</tr>`,
+      ).join('')}</tbody></table>
+      <section><h3 class="plain">Why</h3><ul>${x.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul></section>
+      ${x.timing ? `<section><h3 class="plain">When to meet it</h3><p>${esc(x.timing)}</p></section>` : ''}`
+    }
+      ${most.length ? `<section><h3 class="plain">Where you could gain most</h3><div class="rp-chips">${most.map(n => `<button type="button" data-n="${n}" aria-pressed="${n === shot.n}">Shot ${n}</button>`).join('')}</div></section>` : ''}
+      <p class="note">Advice from a model, not a measurement. It plays every choice ${MODEL.tries} times with the scatter of your own filmed shots and counts how often it goes in, how far the other player runs and where it leaves you.</p></div>`;
+    wake();
   }
 
   /* ---- drawing ---- */
@@ -295,7 +362,11 @@ export function open(box, o) {
     const bar = h - $('.rp-bar').offsetTop, // from the top of the controls to the bottom of the screen
       over = !side.hidden && side.offsetWidth < w * 0.6; // beside the court, not on top of it
     rp.style.setProperty('--bar', bar + 'px');
-    stage.pad = { top: w < 700 ? 84 : 0, right: over ? side.offsetWidth + 16 : 0, bottom: bar };
+    stage.pad = {
+      top: w < 700 ? 84 : 0,
+      right: over ? side.offsetWidth + 16 : 0,
+      bottom: !side.hidden && !over && side.dataset.is === 'coach' ? h - side.offsetTop : bar,
+    };
     stage.size(w, h, dense);
     if (stage.now) stage.draw(0);
     stripe();
@@ -324,7 +395,7 @@ export function open(box, o) {
   function panel(is) {
     side.dataset.is = is || '';
     side.hidden = !is;
-    for (const k of ['list', 'tune']) key(k).setAttribute('aria-expanded', k === is);
+    for (const k of ['list', 'tune', 'coach']) key(k).setAttribute('aria-expanded', k === is);
     rp.classList.toggle('open', !!is);
     if (is === 'list') {
       const by = g => shots.filter(x => groupOf(x.kind) === g).length;
@@ -347,7 +418,7 @@ export function open(box, o) {
         `<tr><th scope="row">${n}</th><td><input inputmode="decimal" data-mix="${k}" value="${choice.mix[k]}" aria-label="${n}, share in percent"></td><td><input inputmode="numeric" data-kmh="${k}" value="${choice.kmh[k]}" aria-label="${n}, speed in km/h"></td></tr>`;
       side.innerHTML = `<form class="rp-form"><h2>Your game</h2><p>SwingVision’s free app gives the total for a session, not each shot. Set how your shots usually divide up and how fast they are, and every session follows it.</p>
         <div class="rp-row"><fieldset><legend>Racket hand</legend><div class="rp-seg">${['right', 'left'].map(h => `<button type="button" data-hand="${h}" aria-pressed="${choice.hand === h}">${h === 'right' ? 'Right' : 'Left'}</button>`).join('')}</div></fieldset>
-        <label class="rp-tall">Height, cm<input inputmode="numeric" data-tall value="${Math.round(choice.height || s.height || 180)}"></label></div>
+        <label class="rp-tall">Height, cm<input inputmode="numeric" data-tall value="${Math.round(choice.height || s.height || 183)}"></label></div>
         <fieldset><legend>Shirt</legend><div class="rp-seg">${Object.entries(KIT)
           .map(([k, x]) => `<button type="button" data-kit="${k}" aria-pressed="${choice.kit === k}">${x.name}</button>`)
           .join('')}</div></fieldset>
@@ -362,6 +433,7 @@ export function open(box, o) {
         <button type="button" class="rp-text" data-k="usual">Back to the usual numbers</button></form>`;
     }
     if (is === 'list') label();
+    coach();
     size();
     wake();
   }
@@ -402,7 +474,7 @@ export function open(box, o) {
       sound.wake();
       b.setAttribute('aria-pressed', sound.on);
       b.innerHTML = ic(sound.on ? 'sound' : 'mute');
-    } else if (d.k === 'list' || d.k === 'tune') panel(side.dataset.is === d.k && !side.hidden ? null : d.k);
+    } else if (d.k === 'list' || d.k === 'tune' || d.k === 'coach') panel(side.dataset.is === d.k && !side.hidden ? null : d.k);
     else if (d.k === 'older' || d.k === 'newer') {
       const x = sessions[sessions.findIndex(x => x.id === s.id) + (d.k === 'older' ? -1 : 1)];
       if (x) take(x.id);
@@ -414,7 +486,8 @@ export function open(box, o) {
     } else if (d.rate) {
       state.rate = +d.rate;
       for (const x of box.querySelectorAll('[data-rate]')) x.setAttribute('aria-pressed', x === b);
-    } else if (d.view) look(d.view);
+    } else if (d.take) take(d.take, +d.n || 1);
+    else if (d.view) look(d.view);
     else if (d.n) show(+d.n, { play: true });
     else if ('only' in d) {
       state.only = d.only || null;
@@ -545,6 +618,7 @@ export function open(box, o) {
   };
   take(o.id, o.shot || 1)
     .then(() => {
+      if (o.panel && !state.closed) panel(o.panel);
       if (!state.closed && !o.still) playing(true);
       key('play').focus({ preventScroll: true });
     })

@@ -42,7 +42,7 @@ html:has(#replay[open]) {
   list-style: none;
 }
 /* until the court is there, only the session and Close make sense */
-.rp.wait :is(.rp-now, .rp-bar, [data-k='sound'], [data-k='tune'], [data-k='list']) {
+.rp.wait :is(.rp-now, .rp-bar, [data-k='sound'], [data-k='tune'], [data-k='list'], [data-k='coach']) {
   visibility: hidden;
 }
 .rp-view {
@@ -51,6 +51,7 @@ html:has(#replay[open]) {
   width: 100%;
   height: 100%;
   display: block;
+  background: #0d131a;
   touch-action: none;
   cursor: grab;
 }
@@ -468,6 +469,83 @@ html:has(#replay[open]) {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* the coach: what he played, what was better, and why */
+.rp-coach {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px 18px 18px;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.rp-coach h2 {
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.rp-coach h3 {
+  margin: 0 0 3px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--soft);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rp-coach h3::before {
+  content: '';
+  width: 18px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--c);
+}
+.rp-coach h3.plain::before {
+  content: none;
+}
+.rp-coach ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.rp-coach table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.rp-coach :is(th, td) {
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+  text-align: right;
+  font-weight: 400;
+}
+.rp-coach tr > :first-child {
+  text-align: left;
+  color: var(--soft);
+}
+.rp-coach thead :is(th, td) {
+  border: 0;
+  color: var(--soft);
+}
+.rp-coach tbody td:last-child {
+  font-weight: 600;
+}
+.rp-coach .note {
+  font-size: 13px;
+  color: var(--soft);
+}
+.rp-coach .rp-chips {
+  padding: 0;
+}
+.rp-coach .rp-text {
+  min-height: 32px;
+  padding: 0;
+  text-align: left;
+}
 @media (max-width: 760px) {
   /* one panel at the top: the session and Close, then its totals and the tools */
   .rp-top {
@@ -475,7 +553,7 @@ html:has(#replay[open]) {
     right: calc(10px + env(safe-area-inset-right));
     top: calc(10px + env(safe-area-inset-top));
     display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) 40px 40px 40px;
+    grid-template-columns: 40px minmax(0, 1fr) 40px 40px 40px 40px;
     align-items: center;
     gap: 0;
     padding: 4px;
@@ -496,13 +574,13 @@ html:has(#replay[open]) {
     padding: 0;
   }
   .rp-top select {
-    grid-area: 1/2/2/4;
+    grid-area: 1/2/2/5;
   }
   .rp-top [data-k='newer'] {
-    grid-area: 1/4;
+    grid-area: 1/5;
   }
   .rp-top [data-k='close'] {
-    grid-area: 1/5;
+    grid-area: 1/6;
   }
   .rp-sum {
     grid-area: 2/1/3/3;
@@ -518,6 +596,9 @@ html:has(#replay[open]) {
   }
   .rp-top [data-k='list'] {
     grid-area: 2/5;
+  }
+  .rp-top [data-k='coach'] {
+    grid-area: 2/6;
   }
   .rp-now {
     left: calc(20px + env(safe-area-inset-left));
@@ -555,6 +636,10 @@ html:has(#replay[open]) {
     right: calc(10px + env(safe-area-inset-right));
     width: auto;
     top: 38%;
+  }
+  /* the lines on the court have to stay in sight above it */
+  .rp-side[data-is='coach'] {
+    top: 54%;
   }
   .rp.open .rp-now {
     display: none;

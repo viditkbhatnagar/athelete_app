@@ -195,7 +195,7 @@ SCR.tennis = D => {
     );
 
   /* the latest one, on the 3D court */
-  cs.push(replayCard(D, last, T.length));
+  cs.push(replayCard(D, last, T.length), coachCard());
 
   /* the last session, and the ones before it */
   const open = h('button', 'btn q s', 'Open in analyzer'),
