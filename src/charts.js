@@ -234,7 +234,7 @@ function lines(o) {
           .map((v, i) =>
             v == null
               ? ''
-              : `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${s.dots === 'e' ? 1.4 : 2.2}" fill="var(--c)" opacity="${s.dots === 'e' ? 0.2 : 0.5}"/>`,
+              : `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${s.r || 2.2}" fill="var(--c)" opacity="${s.r ? 0.35 : 0.5}"/>`,
           )
           .join('');
       else {
@@ -621,7 +621,7 @@ function curves3(c, s, D) {
   });
 }
 /* a year of days */
-function heat(a, z, val, title, label, guess = () => false) {
+function heat(a, z, val, title, label) {
   // a..z day numbers
   const first = a - dowM(a),
     max = Math.max(30, ...Array.from({ length: z - a + 1 }, (_, i) => val(a + i) || 0)),
@@ -657,7 +657,7 @@ function heat(a, z, val, title, label, guess = () => false) {
           prev = m;
           if (ut(d).getUTCDate() < 8 && x < W - 24) g += `<text x="${x}" y="${r * hgt + 11}">${MON[m]}</text>`;
         }
-        g += `<rect class="l${lv(v)}${d === today ? ' now' : ''}${guess(d) ? ' e' : ''}" data-i="${d - a}" x="${(x + 1).toFixed(1)}" y="${(y + 1).toFixed(1)}" width="${(cs - 2).toFixed(1)}" height="${(cs - 2).toFixed(1)}" rx="${Math.min(4, cs / 4)}"/>`;
+        g += `<rect class="l${lv(v)}${d === today ? ' now' : ''}" data-i="${d - a}" x="${(x + 1).toFixed(1)}" y="${(y + 1).toFixed(1)}" width="${(cs - 2).toFixed(1)}" height="${(cs - 2).toFixed(1)}" rx="${Math.min(4, cs / 4)}"/>`;
       }
       return {
         svg: `<g class="hm">${g}</g>`,

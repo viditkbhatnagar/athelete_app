@@ -1237,29 +1237,6 @@ button.ses:hover .n {
 .hm .l4 {
   fill: var(--hi);
 }
-/* estimates are always fainter than what was recorded */
-.hm .e {
-  opacity: 0.4;
-}
-.key i.e {
-  opacity: 0.4;
-}
-.hb i.e {
-  opacity: 0.38;
-}
-.hb .both {
-  display: flex;
-}
-rect.e,
-path.e {
-  opacity: 0.45;
-}
-.cal .l.e {
-  background: none;
-  border: 1px dashed color-mix(in srgb, var(--c) 55%, transparent);
-  padding: 0 6px;
-  font-weight: 400;
-}
 .hm rect.on {
   stroke: var(--ink);
   stroke-width: 1.5;

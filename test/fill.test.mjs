@@ -1,4 +1,4 @@
-// Estimates for days whose recordings are gone.
+// Setup > Tennis history: every day in a stretch counts as a tennis day.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { look, page, summary } from './page.mjs';
@@ -11,38 +11,51 @@ const recorded = Array.from({ length: 40 }, (_, i) => ({
 const fill = { from: '2025-09-01', to: '2025-12-20', lo: 90, hi: 110 };
 const ex = Array.from({ length: 120 }, () => 95);
 const data = (more = {}) => summary({ end: '2025-12-31', days: 120, sessions: recorded, col: { ex }, ...more });
+const added = D => D.ses.filter(s => s.est);
 
-test('fills exactly the days in the range without a recorded session', () => {
+test('adds a session on every day of the stretch that has none', () => {
   const D = look(data(), {}, [], fill),
     have = new Set(recorded.map(s => s.d));
-  assert.equal(D.est.length, 111 - 40);
-  assert.ok(D.est.every(s => s.est && !have.has(s.d) && s.d >= fill.from && s.d <= fill.to));
+  assert.equal(added(D).length, 111 - 40);
+  assert.ok(added(D).every(s => !have.has(s.d) && s.d >= fill.from && s.d <= fill.to));
+  assert.equal(D.ses.length, 111);
 });
-test('keeps every estimate inside the limits and the recorded bests', () => {
-  for (const s of look(data(), {}, [], fill).est) {
+test('keeps every added session inside the limits and the recorded bests', () => {
+  for (const s of added(look(data(), {}, [], fill))) {
     assert.ok(s.min >= 90 && s.min <= 110);
     assert.ok(s.shots <= 289 && s.km <= 3 && s.kcal <= 800);
   }
 });
-test('gives the same estimates every time', () => {
-  const once = JSON.stringify(look(data(), {}, [], fill).est);
-  assert.equal(JSON.stringify(look(data(), {}, [], fill).est), once);
+test('gives the same days every time', () => {
+  const once = JSON.stringify(added(look(data(), {}, [], fill)));
+  assert.equal(JSON.stringify(added(look(data(), {}, [], fill))), once);
 });
-test('keeps estimates out of everything that is measured', () => {
-  const without = look(data()),
-    D = look(data(), {}, [], fill);
-  assert.equal(D.ses.length, without.ses.length);
-  assert.deepEqual([...D.mins], [...without.mins]);
-  assert.deepEqual([...D.fit], [...without.fit]);
+test('makes room for days before the first reading, without moving the readings', () => {
+  const D = look(data(), {}, [], { ...fill, from: '2025-08-01' }),
+    plain = look(data());
+  assert.equal(D.d.start, '2025-08-01');
+  assert.equal(D.on[0].length, 1);
+  assert.equal(D.at('ex', 0), null);
+  assert.equal(D.at('ex', page.dn('2025-10-02') - D.s0), 95);
+  assert.equal(D.began, plain.s0);
 });
-test('marks days when the watch saw no tennis, and can leave them out', () => {
+test('leaves days with little movement out when asked', () => {
   const quiet = ex.map((v, i) => (i % 3 ? v : 12)),
-    all = look(data({ col: { ex: quiet } }), {}, [], fill).est,
-    skipped = look(data({ col: { ex: quiet } }), {}, [], { ...fill, skip: true }).est;
+    all = added(look(data({ col: { ex: quiet } }), {}, [], fill)),
+    skipped = added(look(data({ col: { ex: quiet } }), {}, [], { ...fill, skip: true }));
   const doubted = all.filter(s => s.doubt).length;
   assert.ok(doubted > 10);
   assert.equal(skipped.length, all.length - doubted);
 });
 test('needs enough recorded sessions to borrow from', () => {
-  assert.equal(look(data({ sessions: recorded.slice(0, 5) }), {}, [], fill).est.length, 0);
+  assert.equal(added(look(data({ sessions: recorded.slice(0, 5) }), {}, [], fill)).length, 0);
+});
+test('says in the tables which rows were recorded', () => {
+  const D = look(data(), {}, [], fill),
+    rows = page.sessionsCsv(page.onCourt(D)).trim().split('\n').slice(1);
+  assert.equal(rows.filter(r => r.includes(',estimated,')).length, 71);
+  assert.equal(rows.filter(r => r.includes('recorded, Apple Watch')).length, 40);
+  const days = page.daysCsv(D).trim().split('\n').slice(1);
+  assert.equal(days.filter(r => r.includes(',estimated,')).length, 71);
+  assert.equal(days.filter(r => r.includes(',recorded,')).length, 40);
 });

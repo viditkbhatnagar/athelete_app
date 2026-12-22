@@ -67,68 +67,47 @@ function joinSwing(sessions, rows) {
   return { shots, only };
 }
 
-/* Every session as a table, for a spreadsheet or a model. The source column says which rows were recorded; a model should learn from
-   those alone, because the estimated rows were made from them. */
-function sessionsCsv(D) {
-  const line = s => [
-    s.d,
-    clock(s.at),
-    Math.round(s.min),
-    s.shots ?? '',
-    s.km ?? '',
-    s.kcal ?? '',
-    s.hr ?? '',
-    s.est ? 'estimated' : s.sv ? 'recorded, SwingVision' : 'recorded, Apple Watch',
-    s.est && s.doubt != null ? (s.doubt ? 'yes' : '') : '',
-  ];
-  const rows = [...onCourt(D), ...D.est].sort((a, b) => (a.d + clock(a.at) < b.d + clock(b.at) ? -1 : 1)).map(line);
-  return ['date', 'start', 'minutes', 'shots', 'km', 'kcal', 'heart_rate', 'source', 'watch_disagrees']
-    .join()
-    .concat('\n', rows.map(r => r.map(v => (/[,"]/.test(v) ? `"${v}"` : v)).join()).join('\n'), '\n');
-}
-
 /* ===== the Tennis screen ===== */
 /* a recording under five minutes is a false start, not a session */
 const onCourt = D => D.ses.filter(s => s.g === 'tennis' && s.min >= 5);
 const perHour = s => (s.shots && s.min >= 20 ? Math.round((s.shots / s.min) * 60) : null);
-/* one dot per day on court, with the average of the latest eight behind it */
-function byDay(D, list, value, est) {
-  const a = Math.min(list[0].i, est.length ? dn(est[0].d) - D.s0 : 1e9),
+/* one dot per day on court, with the average of the sessions just before it running through them */
+function courtChart(D, list, o) {
+  const a = list[0].i,
     n = D.L - a + 1,
+    w = list.length > 300 ? 30 : 8,
     v = new Array(n).fill(null),
     line = new Array(n).fill(null),
-    guess = new Array(n).fill(null),
     seen = [];
-  for (const s of list) v[s.i - a] = value(s);
-  for (const s of est) guess[dn(s.d) - D.s0 - a] = value(s);
+  for (const s of list) v[s.i - a] = o.value(s);
   v.forEach((x, i) => {
     if (x == null) return;
     seen.push(x);
-    if (seen.length >= 4) line[i] = avg(seen.slice(-8));
+    if (seen.length >= w / 2) line[i] = avg(seen.slice(-w));
   });
-  return { a, n, v, line, guess };
-}
-function courtChart(D, list, o) {
-  const est = o.est || [],
-    { a, n, v, line, guess } = byDay(D, list, o.value, est);
   return lines({
     h: 170,
     label: o.label,
     min: o.min,
     gap: 75,
     snap: 1,
-    s: [...(est.length ? [{ n: 'estimated', v: guess, dots: 'e' }] : []), { n: 'that day', v, dots: 1 }, { n: 'average of 8', v: line }],
+    s: [
+      { n: 'that day', v, dots: 1, r: list.length > 300 ? 1.5 : 0 },
+      { n: `average of ${w}`, v: line },
+    ],
     x: i => dFull(D.s0 + a + i),
     xt: W => dateTicks(D.s0 + a, n, W),
     fmt: o.fmt,
   });
 }
 /* Nights after evening tennis against nights without it in the same weeks, so a season's trend does not pass for an effect.
-   A gap smaller than twice its standard error is called level. */
+   A gap smaller than twice its standard error is called level. Only recorded sessions can show an effect, so days filled in from the
+   tennis history count for neither side. */
 function morningAfter(D, court) {
-  const evening = new Set(court.filter(s => s.at >= 17 * 60).map(s => s.i)),
+  const evening = new Set(court.filter(s => s.at >= 17 * 60 && !s.est).map(s => s.i)),
     played = new Set(court.map(s => s.i)),
-    close = i => seq(15, k => i - 7 + k).some(j => played.has(j)),
+    near = (set, i) => seq(15, k => i - 7 + k).some(j => set.has(j)),
+    free = new Set(seq(D.L, i => i).filter(i => !played.has(i) && near(evening, i))),
     side = (k, test) => seq(D.L, i => (test(i) ? D.at(k, i + 1) : null)).filter(v => v != null),
     stat = v => ({ n: v.length, m: avg(v), se: Math.sqrt(avg(v.map(x => (x - avg(v)) ** 2)) / v.length) });
   return [
@@ -137,8 +116,8 @@ function morningAfter(D, court) {
     ['rhr', 'Resting heart rate next day', v => one(v) + ' bpm'],
   ]
     .map(([k, name, f]) => {
-      const on = side(k, i => evening.has(i)),
-        off = side(k, i => !played.has(i) && close(i));
+      const on = side(k, i => evening.has(i) && near(free, i)),
+        off = side(k, i => free.has(i));
       if (on.length < 20 || off.length < 20) return null;
       const a = stat(on),
         b = stat(off),
@@ -152,7 +131,6 @@ function morningAfter(D, court) {
 SCR.tennis = D => {
   const T = onCourt(D),
     short = D.ses.filter(s => s.g === 'tennis').length - T.length,
-    est = D.est,
     L = D.L,
     cs = [],
     last = T.at(-1),
@@ -162,7 +140,8 @@ SCR.tennis = D => {
     time = list => sum(list.map(s => s.min)),
     hit = T.filter(s => s.shots),
     fromSwing = T.filter(s => s.sv).length,
-    from = WATCH + (fromSwing ? `, and ${plural(fromSwing, 'session')} only SwingVision has` : ''),
+    mixed = T.some(s => s.est), // a total with filled-in days in it is no exact count, so it is rounded
+    from = mixed ? logged(T) : WATCH + (fromSwing ? `, and ${plural(fromSwing, 'session')} only SwingVision has` : ''),
     now = T.filter(s => yearOf(s) === year),
     whole = D.s0 <= dn(`${year - 1}-01-01`), // a last year with months missing is no fair comparison
     then = whole ? T.filter(s => yearOf(s) === year - 1 && s.d.slice(5) <= isoOf(D.s0 + L).slice(5)) : [],
@@ -246,21 +225,17 @@ SCR.tennis = D => {
         span: 2,
         title: 'Shots hit',
         m: 'tennis',
-        big: num(all, 'int', 'shots'),
-        sub: `${int(all / hit.length)} a session on average, over the ${hit.length} sessions SwingVision counted`,
+        big: num(mixed ? Math.round(all / 1000) * 1000 : all, 'int', 'shots'),
+        sub: `${int(all / hit.length)} a session on average, over ${plural(hit.length, 'session')}`,
         tag: `Most: ${int(most.shots)}`,
-        src: 'Counted by SwingVision on the watch',
+        src: mixed ? 'SwingVision and your tennis history' : 'Counted by SwingVision on the watch',
         body: [
           courtChart(D, hit, {
             label: 'Shots hit in each session',
             value: s => s.shots,
             min: 80,
             fmt: v => int(v),
-            est: est.filter(s => s.shots),
           }),
-          est.length
-            ? `<div class="key"><span><i class="sq" style="background:var(--c);border-radius:50%"></i>Counted</span><span><i class="sq e" style="background:var(--c);border-radius:50%"></i>Estimated, about ${int(sum(est.map(s => s.shots || 0)) / 1000)},000 more</span></div>`
-            : null,
           S.sample || S.pub ? null : update,
         ],
         table: listTable(hit),
@@ -305,43 +280,33 @@ SCR.tennis = D => {
     ],
     src: !last.sv ? WATCH : S.pub ? 'SwingVision' : 'SwingVision. Not in your Apple Health export yet',
   });
-  const years = [...new Set([...T, ...est].map(yearOf))]
-      .sort((a, b) => b - a)
-      .map(y => ({ y, list: T.filter(s => yearOf(s) === y), est: est.filter(s => yearOf(s) === y) })),
-    top = Math.max(...years.map(o => time(o.list) + time(o.est)));
+  const years = [...new Set(T.map(yearOf))].sort((a, b) => b - a).map(y => ({ y, list: T.filter(s => yearOf(s) === y) })),
+    top = Math.max(...years.map(o => time(o.list)));
   const yearCard = card({
     title: 'Year by year',
     m: 'tennis',
-    big: num(time(T) / 60, 'int', est.length ? 'hours recorded' : 'hours in all'),
-    sub: `${plural(T.length, 'session')} since ${MON[ut(D.s0 + T[0].i).getUTCMonth()]} ${yearOf(T[0])}${est.length ? `. About ${int(time(est) / 60)} more hours estimated` : ''}`,
-    body: [
-      `<div style="--k:38px;display:grid;gap:4px">${years
-        .slice(0, 8)
-        .map(({ y, list, est }) => {
-          const shots = sum(list.map(s => s.shots || 0)),
-            tip = `${y}|${hm(time(list))}::recorded|${list.length}::sessions${shots ? `|${int(shots)}::shots counted` : ''}${est.length ? `|about ${int(time(est) / 60)} h::estimated, ${est.length} days` : ''}`,
-            wide = v => `width:${((v / top) * 100).toFixed(1)}%`;
-          return `<div class="hb" data-t="${esc(tip)}"><span class="k">${y}</span><span class="tr both"><i style="${wide(time(list))}"></i><i class="e" style="${wide(time(est))}"></i></span><b>${est.length ? '~' : ''}${int((time(list) + time(est)) / 60)} h</b></div>`;
-        })
-        .join('')}</div>`,
-      est.length
-        ? '<div class="key"><span><i class="sq" style="background:var(--c)"></i>Recorded</span><span><i class="sq e" style="background:var(--c)"></i>Estimated</span></div>'
-        : null,
-    ],
+    big: num(mixed ? Math.round(time(T) / 600) * 10 : time(T) / 60, 'int', 'hours in all'),
+    sub: `${plural(T.length, 'session')} since ${MON[ut(D.s0 + T[0].i).getUTCMonth()]} ${yearOf(T[0])}`,
+    body: `<div style="--k:38px;display:grid;gap:4px">${years
+      .slice(0, 8)
+      .map(({ y, list }) => {
+        const shots = sum(list.map(s => s.shots || 0));
+        return row(
+          y,
+          time(list) / top,
+          `${int(time(list) / 60)} h`,
+          `${y}|${hm(time(list))}::|${list.length}::sessions${shots ? `|${int(shots)}::shots` : ''}`,
+        );
+      })
+      .join('')}</div>`,
     src: from + (short ? `. ${plural(short, 'recording')} under 5 minutes left out` : ''),
     table: () => [
-      ['Year', 'Recorded', 'Sessions', 'Shots', 'Estimated'],
-      years.map(({ y, list, est }) => [
-        y,
-        hm(time(list)),
-        list.length,
-        int(sum(list.map(s => s.shots || 0))) || '–',
-        est.length ? `${int(time(est) / 60)} h, ${est.length} days` : '–',
-      ]),
+      ['Year', 'Time', 'Sessions', 'Shots'],
+      years.map(({ y, list }) => [y, hm(time(list)), list.length, int(sum(list.map(s => s.shots || 0))) || '–']),
     ],
   });
   const list = h('div');
-  T.slice(!D.lim ? -5 : est.length ? -12 : -10)
+  T.slice(D.lim ? -10 : -5)
     .reverse()
     .forEach(s => list.append(sesRow(s, D)));
   const listCard = card({
@@ -422,50 +387,9 @@ SCR.tennis = D => {
           .join('')}</dl>`,
         src: `Averages over ${plural(Math.min(...after.map(x => x.n)), 'night')} or more. A pattern, not proof of cause`,
       });
-  let fillCard = null;
-  if (est.length) {
-    const f = D.fill,
-      doubt = est.filter(s => s.doubt).length,
-      usual = T.map(s => D.at('ex', s.i))
-        .filter(v => v != null)
-        .sort((a, b) => a - b),
-      t = testFill(T, f),
-      when = d => `${MON[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`,
-      change = h('button', 'btn q s', 'Change'),
-      save = h('button', 'btn q s', 'Download all sessions'),
-      acts = h('div', 'do');
-    change.type = save.type = 'button';
-    change.onclick = () => openSetup('fill');
-    save.dataset.do = 'csv';
-    acts.style.zIndex = 1;
-    acts.append(...(S.pub ? [save] : [change, save]));
-    fillCard = card({
-      span: after.length ? 2 : 4,
-      title: 'Estimated days',
-      m: 'tennis',
-      tag: 'Not recorded',
-      tone: 'warn',
-      big: num(est.length, 'int', 'days'),
-      sub: `${when(f.from)} to ${when(f.to)}, where the recordings are gone`,
-      body: [
-        tiles([
-          ['Hours', 'about ' + int(time(est) / 60)],
-          ['A day', hm(time(est) / est.length)],
-          ['Shots', 'about ' + int(sum(est.map(s => s.shots || 0)) / 1000) + ',000'],
-        ]),
-        `<p class="sub">Each missing day borrows a recorded session from the same time of year, kept between ${hm(f.lo)} and ${hm(f.hi)}. Averages, personal bests, load and recovery use recorded sessions only.</p>`,
-        doubt
-          ? `<p class="sub">On ${int(doubt)} of these days the watch logged under ${REST_DAY} exercise minutes. Nine in ten recorded tennis days log ${int(usual[Math.floor(usual.length / 10)])} or more, so these are the least certain.</p>`
-          : null,
-        acts,
-      ],
-      src: `Tried on ${t.n} recorded days, estimates missed by about ${int(t.min)} min and ${int(t.shots)} shots`,
-    });
-    if (afterCard) afterCard._span = afterCard._grow = 2;
-  }
   const long = T.reduce((a, b) => (b.min > a.min ? b : a)),
     most = hit.length > 3 && hit.reduce((a, b) => (b.shots > a.shots ? b : a)),
-    fast = hit.filter(s => s.min >= 45 && !s.left).reduce((a, b) => (!a || perHour(b) > perHour(a) ? b : a), null),
+    fast = hit.filter(s => s.min >= 45 && !s.left && !s.est).reduce((a, b) => (!a || perHour(b) > perHour(a) ? b : a), null),
     weeks = {},
     on = new Set(T.map(s => s.i));
   let run = 0,
@@ -491,13 +415,13 @@ SCR.tennis = D => {
     title: 'Personal bests',
     m: 'tennis',
     body: `<div>${best.map(([n, v, d]) => `<div class="ses" style="grid-template-columns:minmax(0,1fr) auto"><span class="n">${esc(n)}</span><span class="r">${esc(v)}</span><span class="d" style="grid-column:1/-1">${esc(d)}</span></div>`).join('')}</div>`,
-    src: hit.length ? 'Apple Watch and SwingVision' : WATCH,
+    src: mixed ? logged(T) : hit.length ? 'Apple Watch and SwingVision' : WATCH,
   });
   /* five small cards and the list fill the rows evenly with zones (from heart rate) or without them */
   if (zoneCard) {
     cs.push(stack(1, lastCard, zoneCard), stack(1, yearCard, whenCard), listCard, beatCard, bestCard);
   } else cs.push(lastCard, yearCard, listCard, beatCard, whenCard, bestCard);
-  cs.push(afterCard, fillCard);
+  cs.push(afterCard);
   return {
     say: now.length
       ? [`${int(time(now) / 60)} hours on court in ${year}.`, `${plural(now.length, 'session')}.`]
@@ -505,8 +429,7 @@ SCR.tennis = D => {
     facts: [
       `Last played ${D.when(last.i)}`,
       `${plural(T.length, 'session')} since ${yearOf(T[0])}`,
-      hit.length > 3 && `${int(sum(hit.map(s => s.shots)))} shots counted`,
-      est.length > 0 && `${int(est.length)} more days estimated`,
+      hit.length > 3 && `${int(mixed ? Math.round(sum(hit.map(s => s.shots)) / 1000) * 1000 : sum(hit.map(s => s.shots)))} shots`,
     ],
     cs,
   };

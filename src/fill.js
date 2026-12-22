@@ -1,8 +1,8 @@
 /* ===== filling in tennis whose recordings are gone =====
    For each day in a range you name without a recorded session, this makes an estimate from the sessions that were recorded. It borrows
    one played at the same time of year, keeps its length inside the limits you give, and scales shots, distance and energy to match.
-   The result is a plausible day, not a memory of that day. So estimates stay in a list of their own, are drawn lighter, and never
-   count toward averages, records, training load or recovery. The same data always gives the same estimates. */
+   The result is a plausible day, not a memory of that day. It joins the other sessions on the owner's dashboard, never on the public
+   page, and the tables to download say which rows were recorded. The same data always gives the same days. */
 const REST_DAY = 30; // exercise minutes: under this, a watch that was on saw no tennis
 function dice(seed) {
   let a = (seed * 2654435761) >>> 0;
@@ -80,19 +80,4 @@ function fillGaps(court, fill, exercise = () => null) {
     if (!(doubt && fill.skip)) out.push({ ...estimateDay(day, pool, fill.lo, fill.hi), doubt });
   }
   return out;
-}
-/* How close do estimates come? Each recorded session is estimated as if it were missing, without itself in the pool. */
-function testFill(court, fill) {
-  const pool = court.filter(s => s.min >= fill.lo && s.min <= fill.hi && !s.left).map(s => ({ ...s, day: dn(s.d) })),
-    off = { min: [], shots: [], hr: [] };
-  for (const s of pool) {
-    const e = estimateDay(
-      s.day,
-      pool.filter(p => p !== s),
-      fill.lo,
-      fill.hi,
-    );
-    for (const k in off) if (s[k] && e[k]) off[k].push(Math.abs(e[k] - s[k]));
-  }
-  return { n: pool.length, min: avg(off.min), shots: avg(off.shots), hr: avg(off.hr) };
 }

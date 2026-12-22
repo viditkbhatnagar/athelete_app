@@ -205,7 +205,7 @@ const BLANK = {
   notes: [],
   sync: null,
   wiped: 0,
-  fill: null, // {from, to, lo, hi, skip}: days whose tennis recordings are gone
+  fill: null, // {from, to, lo, hi, skip}: every day between these dates counts as a tennis day
   open: true, // tennis that arrives by itself also goes on the public page
   skip: false,
 };
@@ -449,7 +449,7 @@ const D = () =>
   _D ||
   (_D = mine()
     ? derive(withLive(S.data, liveOf()), S.set, S.swing?.rows, S.set.fill)
-    : derive(S.data, eff(), S.sample ? S.data.swing : [], S.pub?.fill));
+    : derive(S.data, eff(), S.sample ? S.data.swing : []));
 const W_READY = { hrv: 0.35, asleep: 0.3, rhr: 0.2, load: 0.15 };
 /* A recording left running: over four hours, with the heart near rest for most of it. Only the minutes with a raised heart rate
    count, meaning 30% of the way from resting to maximum. Returns null for a normal session. */
@@ -473,11 +473,19 @@ const curveOf = (D, s) => {
   const c = D.d.curve[s.id];
   return c?.hr && s.left ? played(c, s.line) : c;
 };
-function derive(d, set, swing = [], fill = null) {
-  const s0 = dn(d.start),
+/* moves the first day back, so that tennis from before the first reading has a place too */
+function startingOn(d, from) {
+  const more = dn(d.start) - dn(from);
+  if (!(more > 0)) return d;
+  const blank = new Array(more).fill(null);
+  return { ...d, start: from, col: Object.fromEntries(Object.entries(d.col).map(([k, c]) => [k, [...blank, ...c]])) };
+}
+function derive(own0, set, swing = [], fill = null) {
+  const d = fill?.from ? startingOn(own0, fill.from) : own0,
+    s0 = dn(d.start),
     n = dn(d.end) - s0 + 1,
     L = n - 1,
-    D = { d, s0, n, L, set };
+    D = { d, s0, n, L, set, began: dn(own0.start) };
   D.at = (k, i) => {
     const c = d.col[k];
     return c && i >= 0 && i < n ? c[i] : null;
@@ -551,11 +559,13 @@ function derive(d, set, swing = [], fill = null) {
     })
     .filter(s => s.i >= 0 && s.i <= L)
     .sort((a, b) => a.i - b.i || a.at - b.at);
-  /* estimates live beside the recorded sessions, never among them */
-  D.fill = fill;
-  D.est = fillGaps(onCourt(D), fill, day => D.at('ex', day - s0));
-  D.estOn = new Map(D.est.map(s => [dn(s.d), s]));
-  D.first = Math.min(s0, D.est.length ? dn(D.est[0].d) : s0);
+  /* days filled in from Setup > Tennis history take their place among the others, marked est for the few sums that need to know */
+  const made = fillGaps(onCourt(D), fill, day => D.at('ex', day - s0)).map(s => ({
+    ...s,
+    i: dn(s.d) - s0,
+    load: s.min * (s.hr && D.lim ? zoneOf(s.hr) + 1 : 1),
+  }));
+  if (made.length) D.ses = [...D.ses, ...made.filter(s => s.i <= L)].sort((a, b) => a.i - b.i || a.at - b.at);
   D.byId = new Map(D.ses.map(s => [s.id, s]));
   D.mins = new Array(n).fill(0);
   D.load = new Array(n).fill(0);

@@ -3,9 +3,8 @@
 //   node tools/make-tennis.mjs export.zip --name Asha [--shots profile.txt]
 //
 // The first file is an Apple Health export.zip, or a copy saved from the dashboard. --shots is the text of a SwingVision
-// profile page. --fill 2020-09-01,2024-08-31,90,150 adds a stretch whose recordings are gone, with the shortest and longest day in
-// minutes; the file keeps only that line, and the page works the estimates out and marks them. Only tennis goes in: when a session started, its minutes, shots, distance, energy and average heart rate.
-// No place, no other players, no sleep or other health data.
+// profile page. Only recorded tennis goes in: when a session started, its minutes, shots, distance, energy and average heart rate.
+// No place, no other players, no days filled in from Setup > Tennis history, no sleep or other health data.
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 import { page } from './page.mjs';
@@ -13,7 +12,7 @@ import reader from '../src/reader.js';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { name: { type: 'string' }, shots: { type: 'string' }, fill: { type: 'string' }, out: { type: 'string' } },
+  options: { name: { type: 'string' }, shots: { type: 'string' }, out: { type: 'string' } },
 });
 const [source] = positionals;
 if (!source || !values.name) {
@@ -42,13 +41,11 @@ if (!sessions.length) {
   process.exit(1);
 }
 
-const [from, to, lo, hi] = (values.fill ?? '').split(',');
-const fill = from ? { from, to, lo: +lo, hi: +hi } : null;
 const out = values.out ?? new URL('../public/tennis.json', import.meta.url);
 const list = sessions.map(s => '    ' + JSON.stringify(s)).join(',\n');
 fs.writeFileSync(
   out,
-  `{\n  "name": ${JSON.stringify(values.name)},\n  "end": "${data.end}",\n  "estimate": ${JSON.stringify(fill)},\n  "fields": ["start", "minutes", "shots", "km", "kcal", "heart rate", "only SwingVision"],\n  "sessions": [\n${list}\n  ]\n}\n`,
+  `{\n  "name": ${JSON.stringify(values.name)},\n  "end": "${data.end}",\n  "fields": ["start", "minutes", "shots", "km", "kcal", "heart rate", "only SwingVision"],\n  "sessions": [\n${list}\n  ]\n}\n`,
 );
 const shots = sessions.reduce((a, s) => a + (s[2] ?? 0), 0);
 console.log(`${sessions.length} sessions, ${sessions[0][0].slice(0, 10)} to ${sessions.at(-1)[0].slice(0, 10)}, ${shots} shots`);
