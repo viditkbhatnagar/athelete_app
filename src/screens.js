@@ -193,7 +193,10 @@ function sesRow(s, D, btn = !!D.d.curve[s.id]) {
       go('session');
     };
   }
-  return e;
+  if (!canPlay(s)) return e;
+  const both = h('div', 'both');
+  both.append(e, playButton(D, s));
+  return both;
 }
 const tiles = a =>
   `<dl class="tiles">${a
@@ -325,14 +328,15 @@ const SCR = {
     } else if (!S.sample && !S.set.skip) cs.push(setupCard());
     if (s) {
       const c = curveOf(D, s),
-        b = h('button', 'btn q s', 'Open in analyzer');
+        b = h('button', 'btn q s', 'Open in analyzer'),
+        both = h('div', 'do');
       b.type = 'button';
-      b.style.alignSelf = 'flex-start';
-      b.style.zIndex = 1;
       b.onclick = () => {
         S.sess = s.id;
         go('session');
       };
+      if (canPlay(s)) both.append(playButton(D, s, 'Watch the shots'));
+      if (c) both.append(b);
       cs.push(
         card({
           span: 2,
@@ -365,7 +369,7 @@ const SCR = {
                     xt: W => ticks(0, s.min, 4, [5, 10, 15, 20, 30, 60, 120, 240]).map(m => [(m * 60) / c.step, m + ' min']),
                   })
                 : null,
-            c ? b : null,
+            both.childNodes.length ? both : null,
           ],
         }),
       );
@@ -877,6 +881,7 @@ const SCR = {
         S.sess = x.id;
         render();
       };
+    if (canPlay(s)) side.append(playButton(D, s, 'Watch the shots'));
     side.children[0].onclick = () => set(ok[k - 1]);
     side.children[2].onclick = () => set(ok[k + 1]);
     $('select', side).onchange = e => set(D.byId.get(e.target.value));

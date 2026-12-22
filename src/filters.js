@@ -184,7 +184,8 @@ function everySession(D, list, fields, src) {
     more = h('div', 'do'),
     cell = (s, k) => {
       const text = esc(FIELDS[k][1](s, D));
-      return `<td>${k === 'day' && D.d.curve[s.id] ? `<button type="button" data-open="${esc(s.id)}">${text}</button>` : text}</td>`;
+      if (k !== 'day') return `<td>${text}</td>`;
+      return `<td>${canPlay(s) ? playButton(D, s).outerHTML : ''}${D.d.curve[s.id] ? `<button type="button" data-open="${esc(s.id)}">${text}</button>` : text}</td>`;
     };
   let shown = 0;
   box.innerHTML = `<table><thead><tr>${fields

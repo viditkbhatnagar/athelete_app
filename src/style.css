@@ -1231,6 +1231,89 @@ path.s4 {
   font-size: 13px;
   color: var(--ink2);
 }
+.both {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  border-top: 1px solid var(--hair);
+}
+.both:first-child {
+  border-top: 0;
+}
+.both .ses {
+  border-top: 0;
+  padding-top: 9px;
+}
+.both:first-child .ses {
+  padding-top: 2px;
+}
+/* plays a tennis session on the 3D court */
+.go:not(.btn) {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  background: var(--track);
+  color: var(--ink);
+  position: relative;
+  z-index: 1;
+}
+.go:not(.btn):hover {
+  background: var(--btn);
+  color: var(--btnink);
+}
+.go .ic {
+  width: 18px;
+  height: 18px;
+}
+.every td .go {
+  width: 30px;
+  height: 30px;
+  margin: -6px 10px -6px 0;
+  vertical-align: middle;
+  text-decoration: none;
+}
+.still {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  flex: 1;
+  min-height: 180px;
+  border-radius: calc(var(--r) * 0.6);
+  overflow: hidden;
+  background: #24445f;
+}
+.still img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: scale 0.6s var(--ease);
+}
+.still:hover img {
+  scale: 1.03;
+}
+.still .btn {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  background: #fff;
+  color: #161616;
+}
+#replay .wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  text-align: center;
+  padding: 24px;
+}
 button.ses:hover .n {
   text-decoration: underline;
   text-underline-offset: 3px;

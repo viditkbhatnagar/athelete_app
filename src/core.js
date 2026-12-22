@@ -91,6 +91,7 @@ const IC = {
   x: '<path d="m6 6 12 12M18 6 6 18"/>',
   up: '<path d="m6 14.500 6-6 6 6"/>',
   down: '<path d="m6 9.500 6 6 6-6"/>',
+  play: '<path d="M8 5.500v13l10.500-6.500z" fill="currentColor"/>',
   left: '<path d="m14.500 6-6 6 6 6"/>',
   right: '<path d="m9.500 6 6 6-6 6"/>',
   copy: '<rect x="8.500" y="8.500" width="12" height="12" rx="3"/><path d="M15.500 8.500V6a2.500 2.500 0 0 0-2.500-2.500H6A2.500 2.500 0 0 0 3.500 6v7A2.500 2.500 0 0 0 6 15.500h2.500"/>',
@@ -206,6 +207,7 @@ const BLANK = {
   sync: null,
   wiped: 0,
   fill: null, // {from, to, lo, hi, skip}: every day between these dates counts as a tennis day
+  game: null, // {hand, ground, mix, kmh}: how his shots divide up and how fast they are, for the replay
   open: true, // tennis that arrives by itself also goes on the public page
   skip: false,
 };

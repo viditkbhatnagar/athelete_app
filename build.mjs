@@ -10,6 +10,7 @@ const reader = read('reader.js');
 const app = [
   'core.js',
   'charts.js',
+  'relive.js',
   'screens.js',
   'tennis.js',
   'fill.js',

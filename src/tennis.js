@@ -194,11 +194,15 @@ SCR.tennis = D => {
       }),
     );
 
+  /* the latest one, on the 3D court */
+  cs.push(replayCard(D, last, T.length));
+
   /* the last session, and the ones before it */
-  const open = h('button', 'btn q s', 'Open in analyzer');
+  const open = h('button', 'btn q s', 'Open in analyzer'),
+    both = h('div', 'do');
   open.type = 'button';
-  open.style.alignSelf = 'flex-start';
-  open.style.zIndex = 1;
+  if (canPlay(last)) both.append(playButton(D, last, 'Watch the shots'));
+  if (D.d.curve[last.id]) both.append(open);
   open.onclick = () => {
     S.sess = last.id;
     go('session');
@@ -217,7 +221,7 @@ SCR.tennis = D => {
         ['Distance', last.km ? dist(last.km) : null],
         ['Active energy', last.kcal ? int(last.kcal) + ' kcal' : null],
       ]),
-      D.d.curve[last.id] ? open : null,
+      both.childNodes.length ? both : null,
     ],
     src: last.est ? logged([last]) : !last.sv ? WATCH : S.pub ? 'SwingVision' : 'SwingVision. Not in your Apple Health export yet',
   });
