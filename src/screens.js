@@ -452,6 +452,10 @@ const SCR = {
 
   /* ---------------------------------------------------------------- Health */
   health(D) {
+    const v = viewOf('health'),
+      { first, years } = measured(D),
+      filters = filterBar('health', years);
+    if (v.span !== 'now') return healthOver(D, spanOf(D, v.span, first), filters);
     const E = D.set,
       L = D.L,
       cs = [],
@@ -642,13 +646,20 @@ const SCR = {
         rr && `Resting heart rate ${int(rr.m)} bpm`,
         D.last('vo2') && `VO₂ max ${one(D.last('vo2').v)}`,
       ],
-      cs,
+      ...{ cs, filters },
       none: 'This export holds no sleep, HRV or resting heart rate. Wearing the watch at night fills this screen.',
     };
   },
 
   /* ---------------------------------------------------------------- Workouts */
   workouts(D) {
+    const v = viewOf('workouts'),
+      sports = [...new Set(D.ses.map(s => s.g))],
+      filters = filterBar('workouts', yearsOf(D.ses), [
+        ...(sports.length > 1 ? [['sport', 'Sport', [['', 'Every sport'], ...sports.map(g => [g, GROUP[g]])]]] : []),
+        ['long'],
+      ]);
+    if (v.span !== 'now' || v.sport || v.long) return workoutsOver(D, v.span === 'now' ? { ...v, span: 'all' } : v, filters);
     const L = D.L,
       two = D.ses.filter(s => s.i > L - 14),
       cs = [],
@@ -831,7 +842,7 @@ const SCR = {
         `Longest ${two.length ? hm(Math.max(...two.map(s => s.min))) : '–'}`,
         sp[0] && `Mostly ${GROUP[sp[0][0]].toLowerCase()}`,
       ],
-      cs,
+      ...{ cs, filters },
       none: 'No workouts in this export. Start one in the Workout app on your watch and it will show here after your next update.',
     };
   },
@@ -1260,17 +1271,20 @@ const SCR = {
       ss = D.ses.filter(s => D.s0 + s.i >= a && D.s0 + s.i <= z),
       side = h('div', 'do'),
       cs = [];
+    const all = S.year === 'all' && yrs.length > 1 && D.ses.length;
     if (yrs.length > 1)
-      yrs.slice(-7).forEach(v => {
-        const b = h('button', 'btn s' + (v === y ? '' : ' q'), String(v));
+      ['all', ...yrs.slice(-7)].forEach(v => {
+        const on = all ? v === 'all' : v === y,
+          b = h('button', 'btn s' + (on ? '' : ' q'), v === 'all' ? 'All years' : String(v));
         b.type = 'button';
-        b.setAttribute('aria-pressed', v === y);
+        b.setAttribute('aria-pressed', on);
         b.onclick = () => {
           S.year = v;
           render();
         };
         side.append(b);
       });
+    if (all) return everyYear(D, yrs, side);
     const val = d => D.mins[d - D.s0] || 0,
       on = d => D.on[d - D.s0] || [],
       end = Math.min(z, D.s0 + D.L),

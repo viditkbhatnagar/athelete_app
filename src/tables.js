@@ -2,15 +2,15 @@
 const csv = (names, rows) =>
   [names, ...rows].map(r => r.map(v => (/[,"]/.test((v ??= '')) ? `"${String(v).replace(/"/g, '""')}"` : v)).join()).join('\n') + '\n';
 
-/* Every tennis session. The source column says which rows were recorded; a model should learn from those alone, because the estimated
+/* Sessions, one a row. The source column says which rows were recorded; a model should learn from those alone, because the estimated
    rows were made from them. */
 function sessionsCsv(list) {
   const line = s => [
-    ...[s.d, clock(s.at), Math.round(s.min), s.shots, s.km, s.kcal, s.hr],
+    ...[s.d, clock(s.at), s.nm, Math.round(s.min), s.shots, s.km, s.kcal, s.hr],
     s.est ? 'estimated' : s.sv ? 'recorded, SwingVision' : 'recorded, Apple Watch',
     s.est && s.doubt ? 'yes' : '',
   ];
-  return csv(['date', 'start', 'minutes', 'shots', 'km', 'kcal', 'heart_rate', 'source', 'watch_disagrees'], list.map(line));
+  return csv(['date', 'start', 'sport', 'minutes', 'shots', 'km', 'kcal', 'heart_rate', 'source', 'watch_disagrees'], list.map(line));
 }
 
 /* One row for every day: what was measured that day, next to the training. Empty means not measured. */

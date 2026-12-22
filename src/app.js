@@ -91,6 +91,12 @@ function render(anim = true) {
      .map(x => `<span>${esc(x)}</span>`)
      .join('')}</p></div></div>`;
   if (r.side) $('.top', main).append(r.side);
+  if (r.filters) {
+    main.append(r.filters);
+    const row = $('.spans', r.filters),
+      on = $('[aria-pressed=true]', row);
+    if (on) row.scrollLeft = on.offsetLeft - row.clientWidth / 2 + on.offsetWidth / 2;
+  }
   const g = h('div', 'grid');
   cs.forEach((c, i) => {
     c.style.setProperty('--n', i);
@@ -343,12 +349,12 @@ async function saveCopy() {
     p = $('#copymsg');
   if (p) p.textContent = said === 'Saved.' ? 'Saved. It is your health data, so keep the file private.' : said;
 }
-async function saveTable(b) {
+async function saveTable(b, list) {
   const was = b.textContent;
   b.textContent =
     b.dataset.do === 'days'
       ? await saveFile(`days-${isoOf(nowDay())}.csv`, 'text/csv', daysCsv(D()))
-      : await saveFile(`tennis-${isoOf(nowDay())}.csv`, 'text/csv', sessionsCsv(onCourt(D())));
+      : await saveFile(`sessions-${isoOf(nowDay())}.csv`, 'text/csv', sessionsCsv(list));
   setTimeout(() => (b.textContent = was), 4000);
 }
 async function openCopy(file) {
@@ -792,7 +798,7 @@ document.addEventListener('click', async e => {
       )}<li><button type="button" data-do="load">${ic('update')}Load an export</button></li><li><button type="button" data-do="setup">${ic('setup')}Setup</button></li></ul>`;
     $('#menu').showModal();
   } else if (k === 'copy') saveCopy();
-  else if (k === 'csv' || k === 'days') saveTable(b);
+  else if (k === 'days') saveTable(b);
   else if (k === 'key') {
     if (setup.open) setup.close();
     askKey();
@@ -827,8 +833,8 @@ $('#menu').addEventListener('click', e => {
 /* ===== start up ===== */
 let booted;
 (async () => {
-  const [set, data, tk, hist, photo, swing, live] = await Promise.all(
-    ['settings', 'data', 'ticks', 'hist', 'photo', 'swing', 'live'].map(k => disk.get(k)),
+  const [set, data, tk, hist, photo, swing, live, view] = await Promise.all(
+    ['settings', 'data', 'ticks', 'hist', 'photo', 'swing', 'live', 'view'].map(k => disk.get(k)),
   );
   if (set) S.set = { ...BLANK, ...set };
   if (data) S.data = data;
@@ -836,6 +842,7 @@ let booted;
   S.hist = hist || [];
   S.swing = swing || null;
   S.live = live || null;
+  S.view = view || {};
   if (photo) ownPhoto = URL.createObjectURL(photo);
   const hot = window.claude?.hot?.data;
   if (hot?.sess) S.sess = hot.sess;

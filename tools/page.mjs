@@ -2,10 +2,11 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-const files = ['core.js', 'screens.js', 'tennis.js', 'fill.js', 'tables.js', 'pickup.js'];
+const files = ['core.js', 'screens.js', 'tennis.js', 'fill.js', 'filters.js', 'periods.js', 'tables.js', 'pickup.js'];
 const code = files.map(f => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')).join('\n');
 const names = [
   'BLANK',
+  'buckets',
   'S',
   'daysCsv',
   'derive',
@@ -14,15 +15,18 @@ const names = [
   'fillGaps',
   'isoOf',
   'joinSwing',
+  'matching',
   'mergeSwing',
   'onCourt',
   'perHour',
   'readSwing',
   'sessionsCsv',
+  'spanBefore',
+  'spanOf',
   'travels',
   'withLive',
 ];
-const context = vm.createContext({ document: {}, window: {}, console, setTimeout, matchMedia: () => ({}) });
+const context = vm.createContext({ document: { addEventListener() {} }, window: {}, console, setTimeout, matchMedia: () => ({}) });
 vm.runInContext(`${code}\nglobalThis.page = { ${names.join(', ')} };`, context);
 
 export const page = context.page;

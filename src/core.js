@@ -36,7 +36,7 @@ const hm = m => {
     b = m % 60;
   return a ? (b ? `${a} h ${b} min` : `${a} h`) : `${b} min`;
 };
-const hShort = m => (m < 60 ? `${Math.round(m)} min` : `${one(m / 60)} h`);
+const hShort = m => (m < 60 ? `${Math.round(m)} min` : m < 6000 ? `${one(m / 60)} h` : `${int(m / 60)} h`);
 const clock = m => {
   m = ((Math.round(m) % 1440) + 1440) % 1440;
   return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
@@ -238,6 +238,7 @@ const S = {
   hist: [],
   swing: null,
   live: null, // what arrived since the export, on a site with its own store
+  view: {}, // the filters chosen on each screen, on this device
   tab: 'today',
   sess: null,
   month: null,

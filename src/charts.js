@@ -621,10 +621,10 @@ function curves3(c, s, D) {
   });
 }
 /* a year of days */
-function heat(a, z, val, title, label) {
+function heat(a, z, val, title, label, top) {
   // a..z day numbers
   const first = a - dowM(a),
-    max = Math.max(30, ...Array.from({ length: z - a + 1 }, (_, i) => val(a + i) || 0)),
+    max = top || Math.max(30, ...Array.from({ length: z - a + 1 }, (_, i) => val(a + i) || 0)),
     cut = [1, max * 0.22, max * 0.42, max * 0.68],
     lv = v => (v ? cut.filter(c => v >= c).length || 1 : 0),
     wk = Math.ceil((z - first + 1) / 7),

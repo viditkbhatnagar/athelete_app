@@ -496,6 +496,40 @@ h1 em {
   margin: 0 0.6em;
   color: var(--ink3);
 }
+/* the row of choices above the cards */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 0 4px 16px;
+}
+.filters .spans {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.filters .spans .btn {
+  flex: none;
+}
+.filters select.btn {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  cursor: pointer;
+  padding-right: 30px;
+  background:
+    linear-gradient(45deg, transparent 50%, currentColor 50%) calc(100% - 17px) 15px / 5px 5px no-repeat,
+    linear-gradient(135deg, currentColor 50%, transparent 50%) calc(100% - 12px) 15px / 5px 5px no-repeat,
+    var(--track);
+}
+.filters select.set {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.filters option {
+  background: #fff;
+  color: #161616;
+}
 .do {
   display: flex;
   gap: 8px;
@@ -763,6 +797,43 @@ h3 {
   font-weight: 500;
   color: var(--ink2);
 }
+.every {
+  max-height: none;
+  font-size: 14px;
+}
+.every th,
+.every td {
+  padding: 8px 10px;
+}
+.every th button {
+  color: inherit;
+  font-weight: inherit;
+}
+.every th[aria-sort='descending'] button::after {
+  content: ' ↓';
+}
+.every th[aria-sort='ascending'] button::after {
+  content: ' ↑';
+}
+.every td button {
+  text-decoration: underline;
+  text-decoration-color: var(--ink3);
+  text-underline-offset: 3px;
+}
+.strips {
+  display: grid;
+  gap: 18px;
+}
+.strips p {
+  font-size: 14px;
+  color: var(--ink2);
+  margin-bottom: 4px;
+}
+.strips b {
+  font-weight: 600;
+  color: var(--ink);
+  margin-right: 6px;
+}
 
 /* ===== charts ===== */
 .plot {
@@ -960,6 +1031,16 @@ path.s4 {
   align-items: center;
   font-size: 14px;
   min-height: 26px;
+}
+.hb.pick {
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 0 8px;
+  border-radius: 8px;
+}
+.hb.pick:hover,
+.hb.pick[aria-pressed='true'] {
+  background: var(--track);
 }
 .hb .tr {
   height: 8px;
@@ -1813,6 +1894,20 @@ dialog::backdrop {
   }
   .top {
     margin: 0 2px 16px;
+  }
+  .filters {
+    margin: 0 0 14px;
+  }
+  .filters .spans {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 -14px;
+    padding: 3px 14px;
+    width: calc(100% + 28px);
+  }
+  .filters select {
+    font-size: 16px;
   }
   .rail {
     inset: auto 0 0 0;
