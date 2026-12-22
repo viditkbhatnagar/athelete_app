@@ -180,7 +180,7 @@ function drawStart() {
   main.className = 'plain';
   const looking = cloud.state === 'wait';
   main.innerHTML = `<div class="start"><div><h1 tabindex="-1">Your Apple Watch data, on one page.</h1><p class="lead">Sleep, recovery, every workout and your whole year, drawn from your own Apple Health export. The file is opened here in your browser and is never uploaded.</p></div>
-  <div class="panel"><ol class="steps"><li><span>On your iPhone, open <b>Health</b> and tap your picture at the top right.</span></li><li><span>Tap <b>Export All Health Data</b>, then <b>Export</b>. It can take a few minutes.</span></li><li><span><b>AirDrop</b> export.zip to your Mac, or <b>Save to Files</b> and open this page on your phone.</span></li></ol><div class="do"><button type="button" class="btn" data-do="load">${ic('update')}Choose export.zip</button><button type="button" class="btn q" data-do="sample">See it with sample data</button></div><p class="fine">${looking ? 'Checking your account for a dashboard you saved on another device…' : 'You can also drop the file anywhere on this page. Leave it zipped, so your routes come along.'}</p></div></div>`;
+  <div class="panel"><ol class="steps"><li><span>On your iPhone, open <b>Health</b> and tap your picture at the top right.</span></li><li><span>Tap <b>Export All Health Data</b>, then <b>Export</b>. It can take a few minutes.</span></li><li><span><b>AirDrop</b> export.zip to your Mac, or <b>Save to Files</b> and open this page on your phone.</span></li></ol><div class="do"><button type="button" class="btn" data-do="load">${ic('update')}Choose export.zip</button><button type="button" class="btn q" data-do="sample">See it with sample data</button></div><p class="fine">${looking ? 'Checking your account for a dashboard you saved on another device…' : 'You can also drop the file anywhere on this page. Leave it zipped, so your routes come along. A copy saved from this dashboard opens the same way.'}</p></div></div>`;
 }
 async function openSample() {
   const b = $('[data-do=sample]');
@@ -243,6 +243,7 @@ const WHY = {
   'not-health': 'That XML file isn’t from Apple Health. Pick export.zip instead.',
   'old-browser': 'This browser is too old to open the zip. Use Safari 16.4 or later, or a current Chrome, Edge or Firefox.',
   empty: 'The file opened, but there’s no sleep, activity or workout data in it.',
+  'not-copy': 'That file isn’t a copy saved from this dashboard. Its name starts with “dashboard-copy”.',
 };
 function reader() {
   // the reader runs in a worker; if the frame forbids one, it runs right here
@@ -270,7 +271,69 @@ function reader() {
     return w;
   }
 }
+/* A copy holds the whole dashboard in one small file, for a device or address that doesn't share this one's storage. */
+async function saveCopy() {
+  const name = `dashboard-copy-${isoOf(nowDay())}.json`,
+    body = JSON.stringify({ kind: 'dashboard-copy', v: 1, data: S.data, swing: S.swing, set: S.set, ticks: S.ticks, hist: S.hist }),
+    say = t => {
+      const p = $('#copymsg');
+      if (p) p.textContent = t;
+    };
+  if (window.claude?.use) {
+    try {
+      const d = await claude.use('downloads');
+      if (!d) return say('This view can’t save files. Open the page in a browser and try again.');
+      await d.save({ filename: name, data: body });
+      say('Saved. It is your health data, so keep the file private.');
+    } catch (e) {
+      say(e?.code === 'declined' ? 'Nothing was saved.' : 'The file could not be saved. Try again in a moment.');
+    }
+    return;
+  }
+  const a = h('a');
+  a.href = URL.createObjectURL(new Blob([body], { type: 'application/json' }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
+  say('Saved. It is your health data, so keep the file private.');
+}
+async function openCopy(file) {
+  let c = null;
+  try {
+    c = JSON.parse(await file.text());
+  } catch (e) {
+    /* handled below: not a copy */
+  }
+  if (c?.kind !== 'dashboard-copy' || !c.data?.col || !Array.isArray(c.data.sessions)) return loadFailed('not-copy');
+  S.data = c.data;
+  S.sample = false;
+  S.swing = c.swing || null;
+  S.set = { ...BLANK, ...c.set, sync: S.set.sync };
+  S.ticks = c.ticks || {};
+  S.hist = c.hist || [];
+  _D = null;
+  for (const k of ['data', 'swing', 'ticks', 'hist']) disk.set(k, S[k]);
+  keep();
+  keepStored();
+  if (load.open) load.close();
+  applyLook();
+  S.tab = 'today';
+  history.replaceState(null, '', '#today');
+  render();
+  scrollTo(0, 0);
+  if (S.set.sync) share();
+}
+/* asks the browser not to clear this page's storage when space runs low */
+const keepStored = () => cloud.state !== 'on' && navigator.storage?.persist?.().catch(() => {});
+function loadFailed(m) {
+  worker?.terminate();
+  worker = null;
+  loadBox(
+    `<h2 style="font-size:20px;font-weight:600">That didn’t work</h2><p class="err">${esc(WHY[m] || 'The page stopped while reading this file. Tell Claude this message and it can fix it: ' + m)}</p><div class="do"><button type="button" class="btn" data-do="load">Choose another file</button><button type="button" class="btn q" data-do="cancel">Close</button></div>`,
+  );
+}
 function importFile(file, routes = []) {
+  if (/\.json$/i.test(file.name)) return openCopy(file);
   const mb = v => (v > 1e9 ? two(v / 1e9) + ' GB' : int(v / 1e6) + ' MB');
   loadBox(
     `<h2 style="font-size:20px;font-weight:600">Reading your export</h2><div class="prog"><i></i></div><p class="sub" id="ltxt" aria-live="polite">Opening ${esc(file.name)}…</p><p class="fine">Keep this page open. A few years of data takes well under a minute on a laptop, longer on a phone.</p><button type="button" class="btn q s" data-do="cancel" style="justify-self:start">Cancel</button>`,
@@ -279,13 +342,7 @@ function importFile(file, routes = []) {
   worker = reader();
   const bar = $('.prog i', load),
     txt = $('#ltxt');
-  const fail = m => {
-    worker?.terminate();
-    worker = null;
-    loadBox(
-      `<h2 style="font-size:20px;font-weight:600">That didn’t work</h2><p class="err">${esc(WHY[m] || 'The page stopped while reading this file. Tell Claude this message and it can fix it: ' + m)}</p><div class="do"><button type="button" class="btn" data-do="load">Choose another file</button><button type="button" class="btn q" data-do="cancel">Close</button></div>`,
-    );
-  };
+  const fail = loadFailed;
   worker.onerror = e => fail(e.message || 'reader stopped');
   worker.onmessage = async e => {
     const m = e.data;
@@ -311,6 +368,7 @@ function importFile(file, routes = []) {
     S.hist = [...S.hist.filter(x => x.pulled !== d.pulled), marks(D())].slice(-12);
     await disk.set('data', d);
     disk.set('hist', S.hist);
+    keepStored();
     S.tab = 'today';
     history.replaceState(null, '', '#today');
     render();
@@ -480,7 +538,7 @@ function drawSetup() {
       '',
     )}</div><form class="add" data-add="checks"><label class="fld">Add your own<input id="add-checks" maxlength="60" autocomplete="off"></label><button class="btn q s" style="justify-self:start">Add</button></form></section>
   ${can('food') ? `<section class="sec" id="sec-food"><h3>Food targets, per day</h3><div class="two">${f('food.protein', 'Protein, g', 'inputmode="numeric"')}${f('food.carbs', 'Carbs, g', 'inputmode="numeric"')}</div><div class="two">${f('food.fat', 'Fat, g', 'inputmode="numeric"')}${f('food.kcal', 'Calories, kcal', 'inputmode="numeric"')}</div></section>` : ''}
-  <section class="sec" id="sec-data" style="border:0;padding-bottom:40px"><h3>Your data</h3><p class="fine">${S.data && !S.sample ? `Export from ${dFull(dn(S.data.end))}, ${plural(S.data.sessions.length, 'workout')}.` : 'No export loaded.'} Your setup choices are saved ${cloud.state === 'on' ? 'privately in your Claude account' : 'in this browser'}.</p><div class="do"><button type="button" class="btn s" data-do="load">${S.data && !S.sample ? 'Load a newer export' : 'Choose export.zip'}</button></div>${S.data && !S.sample ? `<label class="li"><span class="x">Show my numbers on all my devices<small>${cloud.state === 'on' ? 'Keeps the daily summary in this page’s private storage in your Claude account. The export is never saved, and routes are outlines without coordinates. Claude can read it when you ask for coaching.' : 'Needs a signed-in Claude account, which this view doesn’t have.'}</small></span><input type="checkbox" class="sw" data-sync ${s.sync ? 'checked' : ''} ${cloud.state === 'on' ? '' : 'disabled'}></label><div><button type="button" class="btn q s" data-do="wipe">Delete my health data</button></div>` : ''}</section>`;
+  <section class="sec" id="sec-data" style="border:0;padding-bottom:40px"><h3>Your data</h3><p class="fine">${S.data && !S.sample ? `Export from ${dFull(dn(S.data.end))}, ${plural(S.data.sessions.length, 'workout')}.` : 'No export loaded.'} Your setup choices are saved ${cloud.state === 'on' ? 'privately in your Claude account' : 'in this browser'}.</p><div class="do"><button type="button" class="btn s" data-do="load">${S.data && !S.sample ? 'Load a newer export' : 'Choose export.zip'}</button></div>${S.data && !S.sample ? `<label class="li"><span class="x">Show my numbers on all my devices<small>${cloud.state === 'on' ? 'Keeps the daily summary in this page’s private storage in your Claude account. The export is never saved, and routes are outlines without coordinates. Claude can read it when you ask for coaching.' : 'Needs a signed-in Claude account, which this view doesn’t have.'}</small></span><input type="checkbox" class="sw" data-sync ${s.sync ? 'checked' : ''} ${cloud.state === 'on' ? '' : 'disabled'}></label><p class="fine" id="copymsg" aria-live="polite">A copy puts your numbers, goals and plan in one small file. Open it in this dashboard on another device or web address to carry on there.</p><div class="do"><button type="button" class="btn q s" data-do="copy">Save a copy</button><button type="button" class="btn q s" data-do="wipe">Delete my health data</button></div>` : ''}</section>`;
   const wh = $('[data-f=weekH]', setup);
   if (s.weekMin) wh.value = +(s.weekMin / 60).toFixed(2);
   $('#rslot', setup).append(raceForm());
@@ -647,7 +705,8 @@ document.addEventListener('click', async e => {
         '',
       )}<li><button type="button" data-do="load">${ic('update')}Load an export</button></li><li><button type="button" data-do="setup">${ic('setup')}Setup</button></li></ul>`;
     $('#menu').showModal();
-  } else if (k === 'swing') askSwing();
+  } else if (k === 'copy') saveCopy();
+  else if (k === 'swing') askSwing();
   else if (k === 'swing-add') addSwing();
   else if (k === 'wipe') {
     if (b.dataset.sure) {
