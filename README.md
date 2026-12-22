@@ -59,6 +59,26 @@ Each line is matched to the session the watch logged at the same time.
 
 ![The Tennis screen, showing a made-up athlete](docs/tennis.jpg)
 
+## Watch a session again
+
+Every tennis session has a play button. It opens a 3D court, true to size, where a player hits the session's shots one after another, at real speed. In the player you can:
+
+- choose any other session, or any shot from the list;
+- play only the serves, the backhands or any other kind;
+- slow it down to a quarter, or repeat one shot;
+- look from five places, one of them through the player's own eyes, and drag to look around.
+
+![A session on the 3D court, showing a made-up athlete](docs/replay.jpg)
+
+The watch gives totals for a session, not each shot, so this is a reconstruction:
+
+- **From the session:** how many shots there were, how long it lasted, the time of day, and the heart rate at each moment if the watch kept it.
+- **Filled in to fit:** which shot came when, its type, speed and direction. They follow the shares and speeds under **Your game** in the player.
+- A session without a shot count gets your usual number of shots an hour.
+
+The same session always replays the same way. The ball obeys gravity, drag, spin and the bounce of a hard court.
+
+
 ## Filters
 
 **Tennis**, **Health** and **Workouts** have a row of filters: all time, the last 3 or 12 months, or one year. Tennis and Workouts also filter by length, by day of the week or by sport. Every card follows, and a table at the bottom lists every session that matches. **Year > All years** shows every day of every year at once.
@@ -82,7 +102,7 @@ Those days are plausible, not measured, so:
 Needs Node 22 or later.
 
 ```sh
-npm install      # only the store's library, for api/
+npm install      # the store's library for api/, and three.js and esbuild for the replay
 npm start        # build, then serve on http://localhost:4173
 npm test
 npm run build    # writes dist/
@@ -119,12 +139,14 @@ It is insight only, not medical advice. A card without data is left out rather t
 | `src/charts.js` | Charts, drawn as SVG |
 | `src/screens.js`, `src/tennis.js` | The screens |
 | `src/fill.js` | Setup > Tennis history |
+| `src/relive.js` | The play buttons |
+| `src/replay/` | The 3D replay, fetched only when a session is opened: `flight.js` the ball, `rally.js` the shots and rallies, `strokes.js` how each shot is played, `track.js` the footsteps, `stage.js` the scene, `main.js` the player's window |
 | `src/filters.js`, `src/periods.js` | Filters, and the screens over a longer stretch |
 | `src/pickup.js` | The key, the private store and daily pickup |
 | `src/tables.js` | The two tables |
 | `src/app.js` | Start screen, loading, setup |
 | `api/`, `lib/` | The receiver, the private store and the key check, on Vercel |
 | `build.mjs` | Puts it all into one page |
-| `tools/` | The made-up athlete, the public tennis file, a local server |
+| `tools/` | The made-up athlete, the public tennis file, a local server, the player model |
 
-Photo credits are in [public/photos/CREDITS.md](public/photos/CREDITS.md).
+Credits: [photos](public/photos/CREDITS.md), [player model and 3D](public/replay/CREDITS.md).
