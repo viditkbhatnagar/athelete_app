@@ -59,21 +59,23 @@ Each line is matched to the session the watch logged at the same time.
 
 ![The Tennis screen, showing a made-up athlete](docs/tennis.jpg)
 
-## Days whose recordings are gone
+## Filters
 
-SwingVision deleted most of the sessions from September 2020 to August 2024. The Tennis screen can fill such a stretch with estimates (**Setup > Missing tennis**). For each day without a recorded session it borrows one played at the same time of year, keeps the length inside limits you set, and scales shots, distance and energy to match.
+**Tennis**, **Health** and **Workouts** have a row of filters: all time, the last 3 or 12 months, or one year. Tennis and Workouts also filter by length, by day of the week or by sport. Every card follows, and a table at the bottom lists every session that matches. **Year > All years** shows every day of every year at once.
 
-An estimate is a plausible day, not a record of what happened. So estimates are:
+## Tennis history
 
-- drawn fainter and labelled everywhere, including on the public page;
-- worked out in the browser from the recorded sessions, never stored among them;
-- left out of averages, personal bests, training load, zones and recovery.
+SwingVision deleted most of the sessions from September 2020 to August 2024. **Setup > Tennis history** counts every day between two dates as a tennis day. A day without a recording borrows one played at the same time of year, keeps the length inside limits you set, and scales shots, distance and energy to match.
 
-**Download all sessions** gives a CSV of both, with a `source` column. Train a model on the recorded rows only: the estimated ones were made from them.
+Those days are plausible, not measured, so:
+
+- they count on your own dashboard only, never on the public page;
+- the comparison of nights after tennis leaves them out;
+- tables you download say which rows were recorded and which were estimated. Train a model on the recorded ones: the others were made from them.
 
 ## Tables for a model
 
-**Setup > Your data > Download every day as a table** gives one row a day: tennis minutes and shots, load, sleep, heart rate variability, resting heart rate and everything else that was measured. **Tennis > Download all sessions** gives one row a session. Both have a column that says whether the tennis was recorded or estimated.
+**Setup > Your data > Download every day as a table** gives one row a day: tennis minutes and shots, load, sleep, heart rate variability, resting heart rate and everything else that was measured. **Download these**, under the list of sessions, gives one row a session. Both have a column that says whether the tennis was recorded or estimated.
 
 ## Run it
 
@@ -92,10 +94,10 @@ To try the store without Vercel, use a folder instead: `DASHBOARD_KEY=TEST STORE
 To update the public tennis:
 
 ```sh
-node tools/make-tennis.mjs export.zip --name Vidit --shots profile.txt --fill 2020-09-01,2024-08-31,90,150
+node tools/make-tennis.mjs export.zip --name Vidit --shots profile.txt
 ```
 
-`profile.txt` is the text copied from the SwingVision profile page. `--fill` names the stretch to estimate, with the shortest and longest day in minutes. Leave either out if it isn't needed.
+`profile.txt` is the text copied from the SwingVision profile page. Leave `--shots` out if there is nothing new.
 
 ## How the numbers are made
 
@@ -116,7 +118,8 @@ It is insight only, not medical advice. A card without data is left out rather t
 | `src/core.js` | Settings, storage and the sums |
 | `src/charts.js` | Charts, drawn as SVG |
 | `src/screens.js`, `src/tennis.js` | The screens |
-| `src/fill.js` | Estimates for days whose recordings are gone |
+| `src/fill.js` | Setup > Tennis history |
+| `src/filters.js`, `src/periods.js` | Filters, and the screens over a longer stretch |
 | `src/pickup.js` | The key, the private store and daily pickup |
 | `src/tables.js` | The two tables |
 | `src/app.js` | Start screen, loading, setup |
