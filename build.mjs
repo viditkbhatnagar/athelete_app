@@ -1,11 +1,24 @@
-// Puts the page together: one index.html from src/, plus everything in public/, into dist/. No dependencies.
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+// Puts the page together: one index.html from src/, the replay's 3D code as one file, plus everything in public/, into dist/.
+import { cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 
 const at = path => new URL(path, import.meta.url);
 const read = name => readFileSync(at(`src/${name}`), 'utf8').trimEnd();
 
 const reader = read('reader.js');
-const app = ['core.js', 'charts.js', 'screens.js', 'tennis.js', 'fill.js', 'filters.js', 'periods.js', 'tables.js', 'pickup.js', 'app.js']
+const app = [
+  'core.js',
+  'charts.js',
+  'screens.js',
+  'tennis.js',
+  'fill.js',
+  'filters.js',
+  'periods.js',
+  'tables.js',
+  'pickup.js',
+  'app.js',
+]
   .map(read)
   .join('\n\n');
 for (const [name, code] of Object.entries({ reader, app })) {
@@ -21,4 +34,17 @@ rmSync(at('dist'), { recursive: true, force: true });
 mkdirSync(at('dist'));
 cpSync(at('public'), at('dist'), { recursive: true });
 writeFileSync(at('dist/index.html'), page + '\n');
-console.log(`dist/index.html, ${Math.round(Buffer.byteLength(page) / 1024)} KB`);
+/* the replay is only fetched when someone opens a session */
+await build({
+  entryPoints: [fileURLToPath(at('src/replay/main.js'))],
+  outfile: fileURLToPath(at('dist/replay/replay.js')),
+  bundle: true,
+  minify: true,
+  format: 'iife',
+  target: ['safari16', 'chrome110', 'firefox115'],
+  loader: { '.css': 'text' },
+  legalComments: 'inline',
+  logLevel: 'warning',
+});
+const kb = n => `${Math.round(n / 1024)} KB`;
+console.log(`dist/index.html, ${kb(Buffer.byteLength(page))}. dist/replay/replay.js, ${kb(statSync(at('dist/replay/replay.js')).size)}`);
