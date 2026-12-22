@@ -54,6 +54,9 @@ test('keeps every session once, and drops copies written by a second app', () =>
     assert.ok(Math.abs(s.s - w.dur) <= 1 && Math.abs((s.km || 0) - w.km) <= 0.02 && Math.abs(s.hr - w.avg) <= 1);
   });
 });
+test('says which app each session came from', () => {
+  for (const s of data.sessions) assert.equal(data.sources[s.src].name, 'Test’s Apple Watch');
+});
 test('draws routes without coordinates', () => {
   const routes = Object.values(data.curve).filter(c => c.xy);
   assert.ok(routes.length > 5);

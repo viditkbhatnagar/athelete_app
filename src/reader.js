@@ -1040,6 +1040,9 @@ function makeReader() {
       if (c.hr || c.v) curve[x.out.id] = c;
       if (i % 6 === 0) note(i / late.length);
     }
+    /* sources are listed busiest first, so each session's source number moves with them */
+    const order = sources.map((x, i) => i).sort((a, b) => sources[b].days.size - sources[a].days.size || sources[b].n - sources[a].n);
+    for (const x of ses) x.out.src = order.indexOf(x.out.src);
     const born = me.born && /^\d{4}-\d\d-\d\d$/.test(me.born) ? Date.parse(me.born) / 864e5 : null,
       age = born ? Math.floor((hi - born) / 365.2425) : null;
     return {
@@ -1055,7 +1058,8 @@ function makeReader() {
       seg,
       sessions: ses.map(x => x.out),
       curve,
-      sources: sources
+      sources: order
+        .map(i => sources[i])
         .map(s => ({
           name: s.name,
           kind: kindOf(s),
@@ -1065,8 +1069,7 @@ function makeReader() {
           first: isFinite(s.first) ? isoDay(Math.floor(s.first / 86400)) : null,
           last: s.last ? isoDay(Math.floor(s.last / 86400)) : null,
           at: s.last ? Math.floor((s.last % 86400) / 60) : null,
-        }))
-        .sort((a, b) => b.days - a.days || b.n - a.n),
+        })),
     };
   }
   return { feed, finish };
