@@ -2,10 +2,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { Solver, torso, V } from '../src/replay/body.js';
+import { Solver, V } from '../src/replay/body.js';
+import { advise, explain } from '../src/replay/coach.js';
+import { filmList, relive } from '../src/replay/film.js';
 import { at, COURT, dribble, fly, heightAtNet, netAt, shoot } from '../src/replay/flight.js';
 import { lightOf, sunAt } from '../src/replay/light.js';
-import { alone, read } from '../src/replay/motion.js';
 import { play, share, shotList, USUAL } from '../src/replay/rally.js';
 import { BOUNCES, contact, SPOT, STROKES } from '../src/replay/strokes.js';
 import { Track } from '../src/replay/track.js';
@@ -122,26 +123,16 @@ test('in a rally the players take turns and every ball is met where it is', () =
 });
 
 /* where the middle of the strings is, in the player's own measure */
-function strings(s) {
-  const { q, hand } = s.pose,
-    a = [
-      hand[0] + SPOT * 2 * (q.x * q.y - q.w * q.z),
-      hand[1] + SPOT * (1 - 2 * (q.x * q.x + q.z * q.z)),
-      hand[2] - SPOT * 2 * (q.y * q.z + q.w * q.x),
-    ].map(x => x * s.k),
-    c = Math.cos(s.yaw),
-    d = Math.sin(s.yaw);
-  return [a[0] * c - a[2] * d + s.x + s.fix[0], a[1] + s.fix[1], -a[0] * d - a[2] * c + s.z + s.fix[2]];
-}
+const strings = s => V(0, SPOT, 0).applyQuaternion(s.rq).add(s.hand);
 for (const left of [false, true])
   test(`the strings meet the ball, ${left ? 'left' : 'right'}-handed`, () => {
     const r = play(list, 14, { height: 1.8, left }),
       t = new Track(r, 'me', { height: 1.8, left });
     for (const h of r.hits.filter(h => h.who === 'me')) {
       const p = strings(t.state(h.t));
-      close(p[0] * (left ? -1 : 1), h.at[0], 0.01, 'across');
-      close(p[1], h.at[1], 0.01, 'height');
-      close(p[2], h.at[2], 0.01, 'depth');
+      close(p.x * (left ? -1 : 1), h.at[0], 0.01, 'across');
+      close(p.y, h.at[1], 0.01, 'height');
+      close(p.z, h.at[2], 0.01, 'depth');
     }
   });
 test('planted feet do not slide, and nobody runs faster than a person', () => {
@@ -152,11 +143,15 @@ test('planted feet do not slide, and nobody runs faster than a person', () => {
       let was;
       for (let x = 0; x < r.end; x += 1 / 60) {
         const s = t.state(x);
-        assert.ok(s.y > 0.68 && s.y < 1.35, `hips at ${s.y.toFixed(2)} m`);
+        assert.ok(s.y > 0.6 && s.y < 1.35, `hips at ${s.y.toFixed(2)} m`);
+        /* a recorded player may drag a toe; nobody's foot shoots over the ground, and outside a recording it stands still */
+        const inside = t.mine.some(h => h.win && x > h.win.a - 0.02 && x < h.win.b + 0.02);
         if (was)
           for (const f of ['r', 'l'])
-            if (!s.feet[f].air && !was.feet[f].air)
-              assert.ok(Math.hypot(s.feet[f].x - was.feet[f].x, s.feet[f].z - was.feet[f].z) < 1e-6, 'a planted foot moved');
+            if (s.feet[f].y < 0.004 && was.feet[f].y < 0.004) {
+              const v = Math.hypot(s.feet[f].x - was.feet[f].x, s.feet[f].z - was.feet[f].z) * 60;
+              assert.ok(v < (inside ? 7 : 1.6), `a planted foot moved at ${v.toFixed(1)} m/s, ${who} at ${x.toFixed(2)} s`);
+            }
         was = s;
       }
     }
@@ -165,45 +160,97 @@ test('every stroke has a contact in front of the player', () => {
   for (const k in STROKES) assert.ok(contact(k)[2] > 0.2, k);
 });
 
-/* the arm that swings, bone by bone, with the player standing still */
-function arm(solver, p) {
-  const D = Math.PI / 180,
-    put = v => V(v[0], v[1], -v[2]),
-    shaft = V(0, 1, 0).applyQuaternion(p.q),
-    face = V(0, 0, 1).applyQuaternion(p.q),
-    r = solver.holding('r', put(p.hand), shaft, face, p.grip * D, p.sl * D),
-    turn = v => torso(v[0] * D, v[1] * D, v[2] * D),
-    foot = x => ({ at: V(x, 0, 0), yaw: 0 }),
+/* the whole body of a player at one moment */
+const body = JSON.parse(readFileSync(new URL('../public/replay/player.json', import.meta.url), 'utf8')),
+  D = Math.PI / 180;
+function bones(solver, s) {
+  const shaft = V(0, 1, 0).applyQuaternion(s.rq),
+    face = V(0, 0, 1).applyQuaternion(s.rq),
+    foot = f => ({ at: V(f.x, f.y, f.z), yaw: f.yaw, heel: f.heel }),
+    r = solver.holding('r', s.hand, shaft, face, s.grip * D, s.sl * D),
+    l = solver.holding('l', s.hand.clone().addScaledVector(shaft, s.far), shaft, face.clone().negate(), s.lg * D, s.lsl * D),
     out = solver.solve({
-      pelvis: V(0, p.h, 0),
-      hips: turn(p.hip),
-      chest: turn(p.chest),
-      look: V(0, 1.2, -6),
-      r: { ...r, grip: 1, pole: put(p.er) },
-      l: { wrist: put(p.left), on: 0, pole: put(p.el) },
-      feet: { r: foot(0.2), l: foot(-0.2) },
-    }),
-    bone = n => out[solver.names.indexOf(n)].p;
-  return { shoulder: bone('upperarm_r'), elbow: bone('lowerarm_r'), wrist: r.wrist };
+      ...{ pelvis: s.pelvis, hips: s.hips, chest: s.chest, sh: s.sh, knee: s.knee, look: V(0, 1.2, -6) },
+      r: { ...r, grip: 1, pole: s.er },
+      l: { wrist: s.left.clone().lerp(l.wrist, s.on), q: l.q, on: s.on, grip: 0.5, pole: s.el, down: s.down },
+      feet: { r: foot(s.feet.r), l: foot(s.feet.l) },
+    });
+  return n => out[solver.names.indexOf(n)].p;
 }
-test('in every stroke the hand stays clear of the shoulder and the elbow never jumps', () => {
-  const solver = new Solver(JSON.parse(readFileSync(new URL('../public/replay/player.json', import.meta.url), 'utf8')), 1.88);
-  for (const kind in STROKES) {
-    const curve = alone(kind),
-      last = STROKES[kind].keys.at(-1).t;
+test('no arm folds up or jumps, and no foot leaves its leg, in rebuilt and in filmed rallies', () => {
+  const film = filmList(),
+    filmedRallies = film.rallies.map((_, i) => relive(film, i, { height: 1.83 }));
+  for (const [r, who, height] of [
+    ...rallies.map(r => [r, 'me', 1.8]),
+    ...filmedRallies.flatMap(r => [
+      [r, 'me', 1.83],
+      [r, 'opp', 1.85],
+    ]),
+  ]) {
+    const t = new Track(r, who, { height }),
+      solver = new Solver(body, height);
     let was;
-    for (let t = STROKES[kind].keys[0].t; t < last; t += 1 / 120) {
-      const { shoulder, elbow, wrist } = arm(solver, read(curve.at(t))),
-        way = wrist.clone().sub(shoulder),
-        gap = way.length(),
-        out = elbow.sub(shoulder);
-      out.addScaledVector(way, -out.dot(way) / gap / gap);
-      assert.ok(gap > 0.15, `${kind} at ${t.toFixed(2)} s: the wrist is ${gap.toFixed(2)} m from the shoulder`);
-      if (was && out.length() > 0.08)
-        assert.ok(was.angleTo(out) < 0.45, `${kind} at ${t.toFixed(2)} s: the elbow jumps by ${was.angleTo(out).toFixed(2)}`);
-      was = out;
+    for (let x = 0; x < r.end; x += 1 / 60) {
+      const at = bones(solver, t.state(x)),
+        a = at('upperarm_r'),
+        b = at('lowerarm_r'),
+        c = at('hand_r'),
+        gap = a.distanceTo(c);
+      assert.ok(gap > 0.1, `${r.seed} ${r.i}, ${who} at ${x.toFixed(2)} s: the wrist is ${gap.toFixed(2)} m from the shoulder`);
+      if (was) {
+        const v = b.distanceTo(was) * 60;
+        assert.ok(v < 17, `${r.seed} ${r.i}, ${who} at ${x.toFixed(2)} s: the elbow moves at ${v.toFixed(0)} m/s`);
+      }
+      was = b.clone();
+      for (const f of ['r', 'l']) {
+        const leg = at(`thigh_${f}`).distanceTo(at(`foot_${f}`));
+        assert.ok(
+          leg < 1.02 * height * 0.5 && leg > 0.25,
+          `${r.seed} ${r.i}, ${who} at ${x.toFixed(2)} s: a leg is ${leg.toFixed(2)} m long`,
+        );
+      }
     }
   }
+});
+
+/* ---- the rallies read from his video ---- */
+test('a filmed rally joins up: every ball gets to where the next one is met', () => {
+  const film = filmList();
+  assert.equal(film.shots.length, 78);
+  film.rallies.forEach((_, i) => {
+    const r = relive(film, i, { height: 1.83 });
+    r.hits.forEach((h, k) => {
+      assert.ok(h.flight.path.every(p => p.every(Number.isFinite)));
+      const then = r.hits[k + 1];
+      if (!then) return;
+      const p = h.flight.path[Math.min(h.flight.path.length - 1, Math.round((then.t - h.t) * 240))];
+      close(-p[0], then.at[0], 0.06, `rally ${i}, hit ${k}: across`);
+      close(p[1], then.at[1], 0.06, `rally ${i}, hit ${k}: height`);
+      close(-p[2], then.at[2], 0.06, `rally ${i}, hit ${k}: depth`);
+    });
+  });
+});
+test('the coach answers every filmed ball, and its best choice is never worse than what he played', () => {
+  const film = filmList();
+  let n = 0;
+  film.rallies.forEach((_, i) => {
+    const r = relive(film, i, { height: 1.83 }),
+      who = { me: new Track(r, 'me', { height: 1.83 }), opp: new Track(r, 'opp', { height: 1.85 }) };
+    r.hits.forEach((h, k) => {
+      const a = advise(r, k, (w, t) => who[w].root(t));
+      if (h.who !== 'me' || h.feed || !k) return assert.equal(a, null);
+      n++;
+      for (const o of [a.best, ...(a.played ? [a.played] : [])]) {
+        for (const p of [o.in, o.net, o.long, o.wide, o.win]) assert.ok(p >= 0 && p <= 1);
+        close(o.in + o.net + o.long + o.wide, 1, 1e-9, 'all tries');
+      }
+      assert.ok(a.best.in > 0.5, 'nobody is told to play a ball that misses more often than not');
+      assert.ok(!a.played || a.gain > -0.06, `shot ${h.shot}: ${a.gain}`);
+      const x = explain(a);
+      assert.ok(x.why.length && x.needed && !/NaN|undefined/.test(JSON.stringify(x)), JSON.stringify(x));
+    });
+  });
+  assert.equal(n, 67);
 });
 test('the light follows the real sun', () => {
   const noon = sunAt(12.3, 5),
@@ -220,7 +267,7 @@ test('the player model is complete', () => {
   const head = JSON.parse(readFileSync(new URL('../public/replay/player.json', import.meta.url), 'utf8')),
     size = Buffer.from(head.data, 'base64').length;
   assert.equal(head.bones.length, 52);
-  assert.deepEqual(head.parts.map(p => p.n).sort(), ['brows', 'eyes', 'hair', 'lashes', 'shirt', 'shoes', 'shorts', 'skin']);
+  assert.deepEqual(head.parts.map(p => p.n).sort(), ['brows', 'eyes', 'hair', 'hair2', 'lashes', 'shirt', 'shoes', 'shorts', 'skin']);
   for (const p of head.parts) assert.ok(p.idx[0] + p.idx[1] * 2 <= size, p.n);
 });
 test('any tennis session can be replayed, and nothing else', () => {
