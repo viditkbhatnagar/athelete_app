@@ -24,7 +24,7 @@ import {
   Vector3,
 } from 'three';
 import { COURT, netAt } from './flight.js';
-import { painted } from './kit.js';
+import { painted } from './paint.js';
 import { seeded } from './rally.js';
 
 export const GROUND = {

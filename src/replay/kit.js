@@ -2,7 +2,6 @@
 import {
   BufferAttribute,
   BufferGeometry,
-  CanvasTexture,
   CatmullRomCurve3,
   CircleGeometry,
   Color,
@@ -14,28 +13,12 @@ import {
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
-  RepeatWrapping,
   RingGeometry,
   SphereGeometry,
-  SRGBColorSpace,
   TubeGeometry,
   Vector3,
 } from 'three';
-
-export function painted(w, h, draw, { repeat, linear } = {}) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  draw(c.getContext('2d'), w, h);
-  const t = new CanvasTexture(c);
-  if (!linear) t.colorSpace = SRGBColorSpace;
-  if (repeat) {
-    t.wrapS = t.wrapT = RepeatWrapping;
-    t.repeat.set(...repeat);
-  }
-  t.anisotropy = 8;
-  return t;
-}
+import { painted } from './paint.js';
 
 /* 68.5 cm long; its own origin is where the hand holds it, up runs along the shaft */
 let strings;
