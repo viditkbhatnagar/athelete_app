@@ -156,6 +156,7 @@ export class Stage {
       }
     }
     t = clamp(t, 0, r.plan.end);
+    this.court.turn(this.list.rallies[i].end);
     for (const who of ['me', 'opp']) this[who].place(r[who].state(t), this.gaze(r, who, t));
     const ball = this.flying(r, t) || this[r.first.by].palm();
     this.ball.position.copy(ball);

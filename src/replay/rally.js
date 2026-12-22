@@ -77,19 +77,23 @@ export function shotList(s, { mix = USUAL.mix, kmh = USUAL.kmh } = {}) {
     serves = count.serve || 0,
     others = Math.max(serves ? Math.round(serves * 0.9) : 0, Math.round(n / 4.2) - serves, serves < n ? 1 : 0),
     rallies = [];
-  /* a warm-up from the back of the court, then games in turn: his serve, the other's */
+  /* a warm-up from the back of the court, then games in turn: his serve, the other's. They change ends after the first game and after
+     every second one from there */
   const warm = Math.min(others, Math.round(others * 0.12) || (serves ? 0 : others));
-  for (let i = 0; i < warm; i++) rallies.push({ opens: 'feed', n: 1, long: 1.7 });
+  for (let i = 0; i < warm; i++) rallies.push({ opens: 'feed', n: 1, long: 1.7, end: 0 });
   let a = serves,
     b = others - warm,
-    mine = rnd() < 0.5;
+    mine = rnd() < 0.5,
+    game = 0;
   while (a + b > 0) {
     const want = 4 + Math.floor(rnd() * 4),
       take = Math.min(want, mine ? a : b);
-    for (let i = 0; i < take; i++) rallies.push({ opens: mine ? 'me' : 'opp', n: 1, long: 1, side: i % 2 ? 'ad' : 'deuce' });
+    for (let i = 0; i < take; i++)
+      rallies.push({ opens: mine ? 'me' : 'opp', n: 1, long: 1, side: i % 2 ? 'ad' : 'deuce', game, end: ((game + 1) >> 1) % 2 });
     if (mine) a -= take;
     else b -= take;
     mine = !mine;
+    if (take) game++;
   }
   /* the rest of the shots go to rallies of uneven length */
   let left = n - rallies.length;
