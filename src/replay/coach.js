@@ -24,11 +24,14 @@ export const MODEL = {
   run: 4.2, // metres a second, a club player at full stretch
   reach: 0.95, // metres an arm and a racket add
   kmh: { forehand: 79, backhand: 78 }, // the usual speed of his filmed strokes
-  tries: 72,
+  tries: 240,
+  /* what a rally ball is worth to him once the other player has reached it: an even ball, and what is added or lost when he had to run for
+     it, when it landed short, when it leaves himself out of place, and when it hangs in the air */
+  worth: { even: 0.57, press: 0.26, short: 0.15, late: 0.13, slow: 0.13 },
 };
 
 /* the same spread of tries for every choice, so that two choices differ by themselves and not by luck */
-const TRIES = (() => {
+const draws = n => {
   const halton = (i, b) => {
       let f = 1,
         r = 0;
@@ -46,8 +49,10 @@ const TRIES = (() => {
         (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1)
       );
     };
-  return Array.from({ length: MODEL.tries }, (_, i) => [2, 3, 5].map(b => clamp(bell(clamp(halton(i + 1, b), 0.025, 0.975)), -2.3, 2.3)));
-})();
+  return Array.from({ length: n }, (_, i) => [2, 3, 5].map(b => clamp(bell(clamp(halton(i + 1, b), 0.025, 0.975)), -2.3, 2.3)));
+};
+let TRIES = draws(MODEL.tries);
+export const setTries = n => (TRIES = draws((MODEL.tries = n)));
 
 /* one ball from p with speed v: where it goes, and how hard it is for someone waiting at `foe` to get there */
 function ball(p, vx, vy, vz, rpm, foe) {
@@ -135,6 +140,7 @@ const total = s => s.height * s.run * s.pace;
 
 /* a stroke played over and over. `s`: {up, side, kmh, rpm}; foe: where the other player waits. Everything seen from his side */
 function worth(p, s, hard, foe, me, half) {
+  const W = MODEL.worth;
   let ins = 0,
     net = 0,
     long = 0,
@@ -175,7 +181,7 @@ function worth(p, s, hard, foe, me, half) {
       late = clamp((Math.abs(me.x - home) / ((o.meet?.t ?? 1.4) + 0.75) / 3.4 - 0.3) / 0.7, 0, 1),
       /* a ball that hangs in the air gives the other side time to choose; a quick one takes it away */
       slow = clamp(((o.meet?.t ?? 1.5) - 1.55) / 1.1, -0.4, 1),
-      then = clamp(0.57 + 0.26 * (press - 0.18) - 0.15 * short * (1 - press * 0.7) - 0.13 * late - 0.13 * slow, 0.08, 0.92);
+      then = clamp(W.even + W.press * (press - 0.18) - W.short * short * (1 - press * 0.7) - W.late * late - W.slow * slow, 0.08, 0.92);
     won += (1 - there) * 0.97 + there * then;
     run += Math.max(0, o.meet ? Math.hypot(o.meet.x - foe.x, o.meet.z - foe.z) - MODEL.reach : 6);
     got++;

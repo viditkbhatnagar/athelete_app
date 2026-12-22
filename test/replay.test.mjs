@@ -213,6 +213,33 @@ test('no arm folds up or jumps, and no foot leaves its leg, in rebuilt and in fi
   }
 });
 
+test('in doubles the ball goes across the court, past the two at the net, and they keep to their half', () => {
+  const four = shotList(evening, { doubles: true });
+  for (const i of [0, 6, 11, 14, 20, 33]) {
+    const r = play(four, i, { height: 1.83 }),
+      at = Object.fromEntries(['me', 'opp', 'mate', 'two'].map(w => [w, new Track(r, w, { height: 1.83 })])),
+      half = Math.sign(at.mate.root(0).x);
+    for (const h of r.hits) {
+      const land = h.flight.hits[0]?.at;
+      assert.ok(
+        land && Math.abs(land[0]) <= COURT.double && -land[2] <= COURT.half + 0.05 && land[2] < 0,
+        `rally ${i}: in the doubles court`,
+      );
+      const w = h.who === 'me' ? 'two' : 'mate';
+      for (let k = 0; k < h.flight.path.length && h.t + k * h.flight.dt < r.end; k += 4) {
+        const p = h.flight.path[k],
+          m = at[w].root(h.t + k * h.flight.dt);
+        if (p[1] < 2.2) assert.ok(Math.hypot(p[0] + m.x, p[2] + m.z) > 0.45, `rally ${i}: a ball through the player at the net`);
+      }
+    }
+    for (const w of ['mate', 'two'])
+      for (let t = 0; t < r.end; t += 0.1) {
+        const p = at[w].root(t);
+        assert.ok(p.x * half > 1 && p.z > 2 && p.z < 7, `rally ${i}, ${w}: ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
+      }
+  }
+});
+
 /* ---- the rallies read from his video ---- */
 test('a filmed rally joins up: every ball gets to where the next one is met', () => {
   const film = filmList();

@@ -64,6 +64,7 @@ export function open(box, o) {
       height: null,
       kit: 'teal',
       ground: 'home',
+      doubles: null, // as the session was, unless he sets it
       ...o.set,
       mix: { ...USUAL.mix, ...o.set?.mix },
       kmh: { ...USUAL.kmh, ...o.set?.kmh },
@@ -130,7 +131,7 @@ export function open(box, o) {
     if (id === FILM.id) ({ s, list } = filmed());
     else {
       s = await o.full(id);
-      list = shotList(s, choice);
+      list = shotList(s, { ...choice, doubles: choice.doubles ?? !!s.doubles });
     }
     shots = list.shots;
     const at = sessions.findIndex(x => x.id === id);
@@ -419,6 +420,14 @@ export function open(box, o) {
       side.innerHTML = `<form class="rp-form"><h2>Your game</h2><p>SwingVision’s free app gives the total for a session, not each shot. Set how your shots usually divide up and how fast they are, and every session follows it.</p>
         <div class="rp-row"><fieldset><legend>Racket hand</legend><div class="rp-seg">${['right', 'left'].map(h => `<button type="button" data-hand="${h}" aria-pressed="${choice.hand === h}">${h === 'right' ? 'Right' : 'Left'}</button>`).join('')}</div></fieldset>
         <label class="rp-tall">Height, cm<input inputmode="numeric" data-tall value="${Math.round(choice.height || s.height || 183)}"></label></div>
+        <fieldset><legend>Game</legend><div class="rp-seg">${[
+          [true, 'Doubles'],
+          [false, 'Singles'],
+        ]
+          .map(
+            ([v, n]) => `<button type="button" data-doubles="${v}" aria-pressed="${(choice.doubles ?? !!s.doubles) === v}">${n}</button>`,
+          )
+          .join('')}</div></fieldset>
         <fieldset><legend>Shirt</legend><div class="rp-seg">${Object.entries(KIT)
           .map(([k, x]) => `<button type="button" data-kit="${k}" aria-pressed="${choice.kit === k}">${x.name}</button>`)
           .join('')}</div></fieldset>
@@ -446,6 +455,7 @@ export function open(box, o) {
         height: choice.height,
         kit: choice.kit,
         ground: choice.ground,
+        doubles: choice.doubles,
         mix: { ...choice.mix },
         kmh: { ...choice.kmh },
       });
@@ -495,8 +505,9 @@ export function open(box, o) {
       panel('list');
       const q = queue();
       if (state.only && !q.some(x => x.n === state.n)) show((q.find(x => x.n > state.n) || q[0]).n, { play: state.playing });
-    } else if (d.hand || d.ground || d.kit) {
+    } else if (d.hand || d.ground || d.kit || d.doubles) {
       if (d.hand) choice.hand = d.hand;
+      else if (d.doubles) choice.doubles = d.doubles === 'true';
       else if (d.kit) choice.kit = d.kit;
       else choice.ground = d.ground;
       for (const x of b.parentNode.children) x.setAttribute('aria-pressed', x === b);

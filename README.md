@@ -67,7 +67,7 @@ Every tennis session has a play button. It opens a 3D court, true to size, where
 - play only the serves, the backhands or any other kind;
 - slow it down to a quarter, or repeat one shot;
 - look from five places, one of them through the player's own eyes, and drag to look around;
-- set your racket hand, height, shirt and the colour of the court under **Your game**.
+- set your racket hand, height, shirt, doubles or singles, and the colour of the court under **Your game**.
 
 The light is that of the hour and month of the session: the real height of the sun, dusk, or floodlights once it is dark. The players change ends as in a match.
 
@@ -76,7 +76,8 @@ The light is that of the hour and month of the session: the real height of the s
 The watch gives totals for a session, not each shot, so this is a reconstruction:
 
 - **From the session:** how many shots there were, how long it lasted, the time of day, and the heart rate at each moment if the watch kept it.
-- **Filled in to fit:** which shot came when, its type, speed and direction. They follow the shares and speeds under **Your game** in the player. It is drawn one against one, also when the session was doubles.
+- **Filled in to fit:** which shot came when, its type, speed and direction. They follow the shares and speeds under **Your game** in the player.
+- **Invented:** the other players. A session can be drawn as doubles or singles; **Your game** has the switch.
 - A session without a shot count gets your usual number of shots an hour.
 
 The same session always replays the same way. The ball obeys gravity, drag, spin and the bounce of a hard court.
@@ -93,7 +94,7 @@ The strokes are recorded ones: the opponent's from two open motion-capture colle
 
 ## The shot coach
 
-For every filmed ball he answered, the coach plays about ten possible shots, each 72 times with the scatter of his own filmed shots, and counts how often it goes in, how far the other player has to run and where it leaves him. The best one is set beside what he played: speed, angle, direction, depth, and why.
+For every filmed ball he answered, the coach plays about ten possible shots, each 240 times with the scatter of his own filmed shots, and counts how often it goes in, how far the other player has to run and where it leaves him. The best one is set beside what he played: speed, angle, direction, depth, and why.
 
 It is advice from a model, for one against one. It knows how his shots scatter, not how he felt, and the other player in it is a typical club player.
 

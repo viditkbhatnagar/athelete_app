@@ -69,7 +69,7 @@ export function share(n, shares) {
 }
 
 /* every shot of a session, in order, and the rallies they belong to. s: {id, shots, min} */
-export function shotList(s, { mix = USUAL.mix, kmh = USUAL.kmh } = {}) {
+export function shotList(s, { mix = USUAL.mix, kmh = USUAL.kmh, doubles = false } = {}) {
   if (!Object.values(mix).some(x => x > 0)) mix = USUAL.mix;
   const n = Math.round(s.shots),
     seed = `${s.seed ?? s.id}|${n}|${Math.round(s.min || 0)}`,
@@ -160,7 +160,7 @@ export function shotList(s, { mix = USUAL.mix, kmh = USUAL.kmh } = {}) {
     });
     clock += busy[i];
   });
-  return { seed, shots, rallies };
+  return { seed, shots, rallies, doubles };
 }
 
 /* ---- one rally ---- */
@@ -201,8 +201,13 @@ export function play(list, index, { height = SIZE, left = false, other = 1.85 } 
     /* a left-hander's forehand side is the other way round */
     out = who => (who === 'me' && left ? -1 : 1),
     next = who => (who === 'me' ? 'opp' : 'me'),
-    ready = { me: { x: 0, z: 12.9 }, opp: { x: 0, z: 12.9 } },
-    side = r.side === 'ad' ? -1 : 1;
+    side = r.side === 'ad' ? -1 : 1,
+    /* in doubles each of them keeps to his half and the ball goes across the court, past the two at the net: to the right for both, or to the
+       left for both. Alone he has the whole width */
+    half = list.doubles ? (r.opens === 'feed' ? (rnd() < 0.5 ? 1 : -1) : side) : 0,
+    WIDE = half ? COURT.double : COURT.single,
+    keep = x => (half ? clamp(x, half > 0 ? 0.35 : -5.1, half > 0 ? 5.1 : -0.35) : clamp(x, -4.6, 4.6)),
+    ready = { me: { x: half * 2.4, z: 12.9 }, opp: { x: half * 2.4, z: 12.9 } };
 
   /* he meets the ball at `ball` with `kind` at time t and sends it to `to` */
   const strike = (who, kind, t, ball, to, kmh, rpm, o = {}) => {
@@ -236,7 +241,7 @@ export function play(list, index, { height = SIZE, left = false, other = 1.85 } 
         z = wish.land(n),
         k = (ball[2] + z) / (ball[2] + want.z),
         x = wish.before ? ball[0] + ((far[0] - ball[0]) * (ball[2] + z)) / (ball[2] + want.z) : ball[0] + (far[0] - ball[0]) * k,
-        land = [clamp(x, -COURT.single + 0.12, COURT.single - 0.12), -z],
+        land = [clamp(x, -WIDE + 0.12, WIDE - 0.12), -z],
         h = strike(who, kind, t, ball, land, wish.kmh(n), wish.rpm(n), { ...o, ...wish.how });
       let when = null;
       if (wish.high) {
@@ -260,7 +265,7 @@ export function play(list, index, { height = SIZE, left = false, other = 1.85 } 
           Math.max(0, lo - meet[1], meet[1] - hi) * 30 +
           Math.max(0, pace - 3.6) * 4 +
           Math.abs(h.flight.kmh - wish.kmh(n)) * 0.6 +
-          Math.max(0, Math.abs(meet[0]) - 4.9) * 6;
+          Math.max(0, Math.abs(meet[0]) - (half ? 5.6 : 4.9)) * 6;
       if (!best || bad < best.bad) best = { bad, h, meet: { t: t + (when ?? 1), ball: meet, kind: want.kind } };
       if (bad < 0.4) break;
     }
@@ -307,7 +312,7 @@ export function play(list, index, { height = SIZE, left = false, other = 1.85 } 
       /* he stands well back and meets many balls high, and his own come down around the service line: so it is in his filmed rallies */
       meet: n => ({
         kind,
-        x: clamp(spot.x + wide(n), -4.6, 4.6),
+        x: keep(spot.x + wide(n)),
         z: short ? rnd.between(8.4, 9.8) : who === 'me' ? rnd.between(12.2, 14.2) : rnd.between(11.4, 13.6),
       }),
       land: () => (short ? rnd.between(4.4, 6.2) : who === 'me' ? rnd.between(6.8, 10.5) : clamp(rnd.around(7, 1.4), 4.6, 10.4)),
@@ -325,10 +330,14 @@ export function play(list, index, { height = SIZE, left = false, other = 1.85 } 
     /* on his way to the net he gets as far as his legs take him before the next ball is hit */
     if (NET.has(coming))
       ready[who] = {
-        x: clamp(hit.to[0] * 0.25, -0.9, 0.9),
+        x: half ? half * 2.1 : clamp(hit.to[0] * 0.25, -0.9, 0.9),
         z: Math.max(coming === 'overhead' ? 4.6 : 3.9, hit.stand.z - 3.1 * Math.max(0, when - hit.t - 0.36)),
       };
-    else ready[who] = { x: clamp(hit.stand.x * 0.18 + rnd.between(-0.25, 0.25), -1, 1), z: rnd.between(12.7, 13.1) };
+    else
+      ready[who] = {
+        x: half ? half * rnd.between(2.1, 2.8) : clamp(hit.stand.x * 0.18 + rnd.between(-0.25, 0.25), -1, 1),
+        z: rnd.between(12.7, 13.1),
+      };
     hit.next = ready[who];
   };
 
@@ -340,13 +349,13 @@ export function play(list, index, { height = SIZE, left = false, other = 1.85 } 
       const k = tall[who] / SIZE,
         c = contact('serve'),
         m = out(who);
-      return [s * rnd.between(0.7, 1.15) + (c[0] * m - 0.1 * m) * k, c[1] * k, 12.2 - c[2] * k];
+      return [s * (half ? rnd.between(1.7, 2.5) : rnd.between(0.7, 1.15)) + (c[0] * m - 0.1 * m) * k, c[1] * k, 12.2 - c[2] * k];
     },
     box = (who, s) => {
       /* the one who returns waits behind the box the serve goes to */
       const o = next(who);
       ready[o] = { x: s * rnd.between(3.1, 3.6), z: rnd.between(12.6, 13) };
-      ready[who] = { x: s * 0.8, z: 12.2 };
+      ready[who] = { x: s * (half ? 2.2 : 0.8), z: 12.2 };
     };
   /* my shot goes out; the wish decides how the other can answer */
   const mySend = (shot, when, ball, first) => {
@@ -382,8 +391,8 @@ export function play(list, index, { height = SIZE, left = false, other = 1.85 } 
       start = { ...ready };
       coming = send('opp', 'serve', t, serveFrom('opp', side), w);
     } else {
-      ready.opp = { x: rnd.between(-0.8, 0.8), z: 12.6 };
-      if (NET.has(first)) ready.me = { x: 0, z: first === 'overhead' ? 4.6 : 4 };
+      ready.opp = { x: half * 2.4 + rnd.between(-0.8, 0.8), z: 12.6 };
+      if (NET.has(first)) ready.me = { x: half * 2.1, z: first === 'overhead' ? 4.6 : 4 };
       start = { ...ready };
       const c = contact('forehand'),
         k = other / SIZE;
@@ -422,5 +431,28 @@ export function play(list, index, { height = SIZE, left = false, other = 1.85 } 
     opens: r.opens,
     start,
     chase: { ...coming, stand: stand(coming.kind, coming.ball, 0, other) },
+    waits: half && partners(hits, half, r.opens, seeded(`${list.seed}#${index}net`), end),
   };
+}
+/* the two at the net, each in his own measure: where they stand when the ball is hit on the other side. They shift with it and never take it */
+function partners(hits, half, opens, rnd, end) {
+  const out = {};
+  for (const [who, team] of [
+    ['mate', 'me'],
+    ['two', 'opp'],
+  ]) {
+    const deep = opens !== 'feed' && opens !== team, // the partner of the one who returns starts at the service line
+      nodes = [{ t: 0, x: -half * rnd.between(1.9, 2.4), z: deep ? 6.2 : rnd.between(2.9, 3.4) }];
+    hits.forEach((h, i) => {
+      if (h.who === team) return;
+      nodes.push({
+        t: h.t,
+        /* toward the middle when the ball is there, back to his own side when it is far out */
+        x: -half * clamp(2.1 + (Math.abs(h.at[0]) - 2.6) * 0.16 + rnd.between(-0.12, 0.12), 1.6, 2.7),
+        z: deep && i < 2 ? 6 : clamp(3.1 + rnd.between(-0.25, 0.3), 2.7, 3.5),
+      });
+    });
+    out[who] = nodes.map(n => ({ ...n, t: Math.min(n.t, end) }));
+  }
+  return out;
 }

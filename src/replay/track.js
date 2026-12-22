@@ -117,7 +117,9 @@ export class Track {
           home: h.next && { x: h.next.x * m, z: h.next.z },
         }))
         .map(h => (h.take ? this.#join(h) : h))),
-      from = { x: rally.start[who].x * m, z: rally.start[who].z };
+      /* one who only waits at the net: where he stands each time the ball is hit on the other side */
+      waits = (this.waits = rally.waits?.[who]),
+      from = waits ? waits[0] : { x: rally.start[who].x * m, z: rally.start[who].z };
     this.#path(mine, from, rally, who, end);
     this.#feet(mine, end, rally, who);
     this.#height();
@@ -168,6 +170,10 @@ export class Track {
       wait = { x, z };
     }
     put(0, wait.x, wait.z);
+    for (const w of this.waits?.slice(1) || []) {
+      put(w.t - 0.2, w.x, w.z);
+      put(w.t + 0.12, w.x, w.z);
+    }
     for (const h of mine) {
       const s = STROKES[h.kind];
       if (h.take) {
@@ -222,7 +228,8 @@ export class Track {
     }
     /* after the last ball */
     const last = nodes.at(-1);
-    if (who !== rally.hits.at(-1).who) {
+    if (this.waits) put(Math.max(end, last.t + 0.1), last.x, last.z);
+    else if (who !== rally.hits.at(-1).who) {
       /* the last ball goes past him: he sets off after it */
       const c = rally.chase,
         sent = rally.hits.at(-1).t;
@@ -389,6 +396,10 @@ export class Track {
       },
       free = () => Math.max(down('r').t1, down('l').t1);
     let after = 0;
+    for (const w of this.waits?.slice(1) || []) {
+      walk(after, w.t - 0.16, down('r').t1 < down('l').t1 ? 'l' : 'r');
+      if (split(w.t, after)) after = w.t + 0.12;
+    }
     for (const h of mine) {
       const S = STROKES[h.kind].feet,
         T = h.t;
@@ -471,6 +482,10 @@ export class Track {
         step(b, T + 0.17, land, home(b, Math.min(end, land + 0.1), 0.27), { hop: 0.05 });
       }
       after = T + 0.46;
+    }
+    if (this.waits) {
+      this.pivots = [];
+      return;
     }
     if (who !== rally.hits.at(-1).who) {
       const t = rally.hits.at(-1).t;

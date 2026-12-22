@@ -58,7 +58,7 @@ export class Stage {
   async set(list, { height = 1.83, left = false, hour = 19, month = 11, ground = 'home', kit = 'teal', at: from = 'replay/' } = {}) {
     this.body ||= await loadBody(from);
     const where = [ground, lightOf(hour, month)].join('|'),
-      who = [height, left, kit].join('|');
+      who = [height, left, kit, !!list.doubles].join('|');
     if (this.where !== where) {
       this.clear();
       this.scene = new Scene();
@@ -78,7 +78,8 @@ export class Stage {
       this.who = null;
     }
     if (this.who !== who) {
-      for (const p of [this.me, this.opp]) p?.remove();
+      for (const p of this.all()) p.remove();
+      this.mate = this.two = null;
       this.me = new Person(this.scene, this.body, {
         height,
         left,
@@ -97,10 +98,28 @@ export class Stage {
         grip: '#2b6fb3',
         shade: this.dark,
       });
+      if (list.doubles) {
+        this.mate = new Person(this.scene, this.body, {
+          height: 1.79,
+          looks: { skin: '#cbb9a6', shirt: '#e4e2dc', trim: '#e4e2dc', shorts: '#2b3038', hair: '#5d5651', cut: 'hair2' },
+          frame: '#1b2a49',
+          grip: '#f0efe9',
+          shade: this.dark,
+        });
+        this.two = new Person(this.scene, this.body, {
+          height: 1.8,
+          far: true,
+          looks: { skin: '#c9b7a2', shirt: '#c9a227', trim: '#c9a227', shorts: '#1f2937', hair: '#5a534e', cut: 'hair2' },
+          frame: '#d9d9d4',
+          grip: '#23262d',
+          shade: this.dark,
+        });
+      }
       this.who = who;
     }
     this.list = list;
     this.o = { height, left };
+    this.cast = list.doubles ? ['me', 'opp', 'mate', 'two'] : ['me', 'opp'];
     this.rallies = new Map();
     this.now = null;
     this.eye = null;
@@ -124,6 +143,7 @@ export class Stage {
     if (!r) {
       const plan = (this.list.film ? relive : play)(this.list, i, { ...this.o, other: 1.85 });
       r = { plan, me: new Track(plan, 'me', this.o), opp: new Track(plan, 'opp', { height: 1.85 }) };
+      if (plan.waits) Object.assign(r, { mate: new Track(plan, 'mate', { height: 1.79 }), two: new Track(plan, 'two', { height: 1.8 }) });
       const first = plan.hits[0],
         by = first.who,
         own = r[by].mine[0];
@@ -209,7 +229,7 @@ export class Stage {
   }
   /* what a player looks at: the ball, and for a moment the place where he has just hit it */
   gaze(r, who, t) {
-    const s = who === 'me' ? 1 : -1,
+    const s = who === 'me' || who === 'mate' ? 1 : -1,
       rest = V(0, 1.35, -11 * s),
       ball = this.flying(r, t);
     let g = ball || rest;
@@ -242,13 +262,13 @@ export class Stage {
     }
     t = clamp(t, 0, r.plan.end);
     this.court.turn(this.list.rallies[i].end);
-    for (const who of ['me', 'opp']) this[who].place(r[who].state(t), this.gaze(r, who, t));
+    for (const who of this.cast) this[who].place(r[who].state(t), this.gaze(r, who, t));
     const ball = this.flying(r, t) || this[r.first.by].palm();
     this.ball.position.copy(ball);
     this.under.put(ball.x, ball.z, 0, 0.13 + ball.y * 0.12, 0.13 + ball.y * 0.12, 0.6 * Math.exp(-Math.max(0, ball.y - 0.0335) / 0.45));
     /* time that has passed on the court since the last picture, for clothes that swing */
     const on = this.now && this.now.i === i ? t - this.now.t : 9;
-    for (const who of ['me', 'opp']) {
+    for (const who of this.cast) {
       this[who].swing(on);
       /* the shutter of a film camera: open for a fiftieth of a second, less in slow motion */
       const open = on > 0 && on < 0.2 ? Math.min(0.02, on * 1.2) : 0;
@@ -422,10 +442,13 @@ export class Stage {
         cam.updateProjectionMatrix();
       }
   }
+  all() {
+    return [this.me, this.opp, this.mate, this.two].filter(Boolean);
+  }
   /* gives back what the scene took from the graphics card; the body itself is kept */
   clear() {
-    for (const p of [this.me, this.opp]) p?.remove();
-    this.me = this.opp = null;
+    for (const p of this.all()) p.remove();
+    this.me = this.opp = this.mate = this.two = null;
     this.scene?.traverse(o => {
       o.geometry?.dispose();
       if (o.isInstancedMesh || o.isLight) o.dispose?.();

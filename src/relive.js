@@ -139,10 +139,11 @@ function toReplay(D, s) {
     about: !s.shots,
     min: s.min,
     height: !S.sample && size > 120 && size < 220 ? size : null,
+    doubles: !S.sample,
     hour: s.at / 60,
     month: +s.d.slice(5, 7) - 1,
     sum: sumOf(s),
-    src: `Drawn from this session’s totals: ${sumOf(s)}. ${S.sample ? '' : 'It is drawn one against one, though you played doubles. '}${s.shots ? (s.est ? 'The' : 'SwingVision’s free app doesn’t share each shot, so their') : `It has no shot count, so it has the usual ${rate} shots an hour. Their`} order, type and speed ${s.est ? 'of the shots ' : ''}${follows}.`,
+    src: `Drawn from this session’s totals: ${sumOf(s)}. ${S.sample ? '' : 'It is drawn as doubles, and the other three players are invented. '}${s.shots ? (s.est ? 'The' : 'SwingVision’s free app doesn’t share each shot, so their') : `It has no shot count, so it has the usual ${rate} shots an hour. Their`} order, type and speed ${s.est ? 'of the shots ' : ''}${follows}.`,
     beat: c?.hr ? t => c.hr[Math.min(c.hr.length - 1, Math.round(t / c.step))] || null : null,
   };
 }
