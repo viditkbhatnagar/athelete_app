@@ -66,7 +66,10 @@ Every tennis session has a play button. It opens a 3D court, true to size, where
 - choose any other session, or any shot from the list;
 - play only the serves, the backhands or any other kind;
 - slow it down to a quarter, or repeat one shot;
-- look from five places, one of them through the player's own eyes, and drag to look around.
+- look from five places, one of them through the player's own eyes, and drag to look around;
+- set your racket hand, height, shirt and the colour of the court under **Your game**.
+
+The light is that of the hour and month of the session: the real height of the sun, dusk, or floodlights once it is dark. The players change ends as in a match.
 
 ![A session on the 3D court, showing a made-up athlete](docs/replay.jpg)
 
@@ -140,7 +143,7 @@ It is insight only, not medical advice. A card without data is left out rather t
 | `src/screens.js`, `src/tennis.js` | The screens |
 | `src/fill.js` | Setup > Tennis history |
 | `src/relive.js` | The play buttons |
-| `src/replay/` | The 3D replay, fetched only when a session is opened: `flight.js` the ball, `rally.js` the shots and rallies, `strokes.js` how each shot is played, `track.js` the footsteps, `stage.js` the scene, `main.js` the player's window |
+| `src/replay/` | The 3D replay, fetched only when a session is opened: `flight.js` the ball, `rally.js` the shots and rallies, `strokes.js` how each shot is played, `track.js` the footsteps, `court.js` and `place.js` the courts and what stands round them, `light.js` the sky and the lamps, `stage.js` the cameras, `main.js` the player's window |
 | `src/filters.js`, `src/periods.js` | Filters, and the screens over a longer stretch |
 | `src/pickup.js` | The key, the private store and daily pickup |
 | `src/tables.js` | The two tables |
