@@ -2,9 +2,23 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-const files = ['core.js', 'screens.js', 'tennis.js'];
+const files = ['core.js', 'screens.js', 'tennis.js', 'fill.js'];
 const code = files.map(f => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')).join('\n');
-const names = ['BLANK', 'S', 'derive', 'dn', 'effort', 'isoOf', 'joinSwing', 'mergeSwing', 'onCourt', 'perHour', 'readSwing', 'travels'];
+const names = [
+  'BLANK',
+  'S',
+  'derive',
+  'dn',
+  'effort',
+  'fillGaps',
+  'isoOf',
+  'joinSwing',
+  'mergeSwing',
+  'onCourt',
+  'perHour',
+  'readSwing',
+  'travels',
+];
 const context = vm.createContext({ document: {}, window: {}, console, setTimeout, matchMedia: () => ({}) });
 vm.runInContext(`${code}\nglobalThis.page = { ${names.join(', ')} };`, context);
 

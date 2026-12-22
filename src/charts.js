@@ -232,7 +232,9 @@ function lines(o) {
       if (s.dots)
         g += s.v
           .map((v, i) =>
-            v == null ? '' : `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="2.200" fill="var(--c)" opacity=".5"/>`,
+            v == null
+              ? ''
+              : `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${s.dots === 'e' ? 1.4 : 2.2}" fill="var(--c)" opacity="${s.dots === 'e' ? 0.2 : 0.5}"/>`,
           )
           .join('');
       else {
@@ -247,13 +249,13 @@ function lines(o) {
       base: H - b,
       near: x => {
         const i = Math.round(((x - l) / iw) * (n - 1));
-        if (o.snap) for (let k = 0; k < n / 10; k++) for (const j of [i - k, i + k]) if (o.s[0].v[j] != null) return j;
+        if (o.snap) for (let k = 0; k < n / 10; k++) for (const j of [i - k, i + k]) if (o.s.some(s => s.dots && s.v[j] != null)) return j;
         return i;
       },
       next: o.snap
         ? (i, by) => {
             let j = i + by;
-            while (j > 0 && j < n - 1 && o.s[0].v[j] == null) j += by;
+            while (j > 0 && j < n - 1 && !o.s.some(s => s.dots && s.v[j] != null)) j += by;
             return j;
           }
         : null,
@@ -619,7 +621,7 @@ function curves3(c, s, D) {
   });
 }
 /* a year of days */
-function heat(a, z, val, title, label) {
+function heat(a, z, val, title, label, guess = () => false) {
   // a..z day numbers
   const first = a - dowM(a),
     max = Math.max(30, ...Array.from({ length: z - a + 1 }, (_, i) => val(a + i) || 0)),
@@ -655,7 +657,7 @@ function heat(a, z, val, title, label) {
           prev = m;
           if (ut(d).getUTCDate() < 8 && x < W - 24) g += `<text x="${x}" y="${r * hgt + 11}">${MON[m]}</text>`;
         }
-        g += `<rect class="l${lv(v)}${d === today ? ' now' : ''}" data-i="${d - a}" x="${(x + 1).toFixed(1)}" y="${(y + 1).toFixed(1)}" width="${(cs - 2).toFixed(1)}" height="${(cs - 2).toFixed(1)}" rx="${Math.min(4, cs / 4)}"/>`;
+        g += `<rect class="l${lv(v)}${d === today ? ' now' : ''}${guess(d) ? ' e' : ''}" data-i="${d - a}" x="${(x + 1).toFixed(1)}" y="${(y + 1).toFixed(1)}" width="${(cs - 2).toFixed(1)}" height="${(cs - 2).toFixed(1)}" rx="${Math.min(4, cs / 4)}"/>`;
       }
       return {
         svg: `<g class="hm">${g}</g>`,

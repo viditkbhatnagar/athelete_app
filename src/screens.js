@@ -1040,23 +1040,26 @@ const SCR = {
             .map(d => {
               const i = d - D.s0,
                 on = D.on[i] || [],
+                es = D.estOn.get(d),
                 p = plan(d),
                 rc = E.races.filter(r => r.date === isoOf(d));
-              return `<div class="c${d < a || d > z ? ' out' : ''}${d === t ? ' now' : ''}"${on.length || p ? ` tabindex="0" data-t="${esc(dFull(d) + on.map(s => `|${hm(s.min)}::${s.nm}`).join('') + (p ? `|${p[1] ? hm(+p[1]) : 'any'}::planned: ${p[0]}` : ''))}"` : ''}><span>${ut(d).getUTCDate()}</span>${rc.map(r => `<span class="l" style="background:var(--btn);color:var(--btnink)">${esc(r.name)}</span>`).join('')}${on.map(s => `<span class="l m-${s.g}">${int(s.min)}<span class="u"> min</span></span>`).join('')}${p ? `<span class="p">${esc(p[0])}</span>` : ''}</div>`;
+              return `<div class="c${d < a || d > z ? ' out' : ''}${d === t ? ' now' : ''}"${on.length || p || es ? ` tabindex="0" data-t="${esc(dFull(d) + on.map(s => `|${hm(s.min)}::${s.nm}`).join('') + (es ? `|about ${hm(es.min)}::tennis, estimated` : '') + (p ? `|${p[1] ? hm(+p[1]) : 'any'}::planned: ${p[0]}` : ''))}"` : ''}><span>${ut(d).getUTCDate()}</span>${rc.map(r => `<span class="l" style="background:var(--btn);color:var(--btnink)">${esc(r.name)}</span>`).join('')}${on.map(s => `<span class="l m-${s.g}">${int(s.min)}<span class="u"> min</span></span>`).join('')}${es ? `<span class="l e m-tennis">~${int(es.min)}<span class="u"> min</span></span>` : ''}${p ? `<span class="p">${esc(p[0])}</span>` : ''}</div>`;
             })
             .join(''),
       ),
       mo = sum(seq(z - a + 1, k => D.mins[a + k - D.s0] || 0)),
-      nrun = sum(seq(z - a + 1, k => (D.on[a + k - D.s0] || []).length));
+      nrun = sum(seq(z - a + 1, k => (D.on[a + k - D.s0] || []).length)),
+      me = sum(seq(z - a + 1, k => D.estOn.get(a + k)?.min || 0));
     const cs = [
       card({
         span: 4,
         title: `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m.m]} ${m.y}`,
-        tag: `${hm(mo)} logged`,
+        tag: `${hm(mo)} logged${me ? `, about ${int(me / 60)} h estimated` : ''}`,
         body: [
           g,
           '<div class="key"><span><i class="sq" style="background:color-mix(in srgb,var(--c) 30%,transparent)"></i>Minutes logged</span>' +
             (has ? '<span><i class="sq" style="border:1px solid var(--ink2);background:none"></i>Planned</span>' : '') +
+            (me ? '<span><i class="sq" style="border:1px dashed var(--ink2);background:none"></i>Tennis, estimated</span>' : '') +
             '</div>',
         ],
         src: has ? 'Apple Watch, and your weekly plan' : WATCH,
@@ -1248,9 +1251,8 @@ const SCR = {
 
   /* ---------------------------------------------------------------- Year in review */
   year(D) {
-    const yrs = [...new Set(D.ses.map(s => ut(D.s0 + s.i).getUTCFullYear()))],
-      cur = ut(D.s0 + D.L).getUTCFullYear();
-    if (!yrs.includes(cur)) yrs.push(cur);
+    const cur = ut(D.s0 + D.L).getUTCFullYear(),
+      yrs = [...new Set([...D.ses, ...D.est].map(s => +s.d.slice(0, 4)).concat(cur))].sort();
     const y = S.year && yrs.includes(S.year) ? S.year : cur,
       a = Date.UTC(y, 0, 1) / DAYMS,
       z = Date.UTC(y, 11, 31) / DAYMS,
@@ -1258,7 +1260,7 @@ const SCR = {
       side = h('div', 'do'),
       cs = [];
     if (yrs.length > 1)
-      yrs.slice(-5).forEach(v => {
+      yrs.slice(-7).forEach(v => {
         const b = h('button', 'btn s' + (v === y ? '' : ' q'), String(v));
         b.type = 'button';
         b.setAttribute('aria-pressed', v === y);
@@ -1271,10 +1273,12 @@ const SCR = {
     const val = d => D.mins[d - D.s0] || 0,
       on = d => D.on[d - D.s0] || [],
       end = Math.min(z, D.s0 + D.L),
-      beg = Math.max(a, D.s0),
+      beg = Math.max(a, D.first),
       len = end - beg + 1,
       days = seq(Math.max(0, len), i => beg + i),
       act = days.filter(d => val(d) > 0).length,
+      es = D.est.filter(s => +s.d.slice(0, 4) === y),
+      et = sum(es.map(s => s.min)),
       tot = sum(ss.map(s => s.min));
     let run = 0,
       best = 0,
@@ -1311,21 +1315,24 @@ const SCR = {
         span: 4,
         title: `Every day of ${y}`,
         m: 'run',
-        tag: `${act} training days`,
+        tag: es.length ? `${act} recorded days, ${es.length} estimated` : `${act} training days`,
         body: [
           heat(
             a,
             z,
-            d => (d < D.s0 || d > D.s0 + D.L ? 0 : val(d)),
+            d => (d < beg || d > D.s0 + D.L ? 0 : val(d) || D.estOn.get(d)?.min || 0),
             d =>
               d < beg || d > end
                 ? [['', '', d > end ? 'Still to come' : 'No data']]
                 : on(d).length
                   ? on(d).map(s => ['', s.nm, hm(s.min)])
-                  : [['', '', 'No workout']],
+                  : D.estOn.has(d)
+                    ? [['', 'tennis, estimated', 'about ' + hm(D.estOn.get(d).min)]]
+                    : [['', '', 'No workout']],
             `Training minutes for every day of ${y}`,
+            d => !val(d) && D.estOn.has(d),
           ),
-          `<div class="key hm-k"><span>Less</span>${['--track', 34, 58, 80, 100].map((p, i) => `<i class="sq" style="width:12px;height:12px;background:${i ? `color-mix(in srgb,var(--hi) ${p}%,var(--ring))` : 'var(--track)'}"></i>`).join('')}<span>More minutes</span>${thin ? `<span>${esc(thin)}</span>` : ''}</div>`,
+          `<div class="key hm-k"><span>Less</span>${['--track', 34, 58, 80, 100].map((p, i) => `<i class="sq" style="width:12px;height:12px;background:${i ? `color-mix(in srgb,var(--hi) ${p}%,var(--ring))` : 'var(--track)'}"></i>`).join('')}<span>More minutes</span>${es.length ? '<span><i class="sq e" style="width:12px;height:12px;background:var(--hi)"></i>Fainter: estimated</span>' : ''}${thin ? `<span>${esc(thin)}</span>` : ''}</div>`,
         ],
         src: logged(ss),
         table: () => [
@@ -1343,13 +1350,19 @@ const SCR = {
         span: 2,
         title: 'Hours by month',
         m: 'run',
-        big: num(tot / 60, 'int', 'hours'),
-        sub: tot ? `most in ${MON[mm]}: ${hm(mon[mm])}` : '',
+        big: num(tot / 60, 'int', es.length ? 'hours recorded' : 'hours'),
+        sub: es.length ? `and about ${int(et / 60)} hours of tennis estimated` : tot ? `most in ${MON[mm]}: ${hm(mon[mm])}` : '',
         body: bars({
           h: 150,
           label: `Training hours by month in ${y}`,
-          v: mon,
-          hi: mm,
+          ...(es.length
+            ? {
+                stack: [
+                  { n: 'recorded', cls: 's3', v: mon },
+                  { n: 'estimated', cls: 's3 e', v: seq(12, i => sum(es.filter(s => +s.d.slice(5, 7) === i + 1).map(s => s.min))) },
+                ],
+              }
+            : { v: mon, hi: mm }),
           steps: [120, 300, 600, 1200, 1800],
           yf: v => v / 60 + ' h',
           fmt: hm,
@@ -1455,7 +1468,12 @@ const SCR = {
     }
     return {
       side,
-      say: [`${y}: ${tot < 600 ? hm(tot) : int(tot / 60) + ' hours'} of training.`, `${act} of ${plural(len, 'day')}.`],
+      say: es.length
+        ? [
+            `${y}: ${!tot ? 'nothing' : tot < 600 ? hm(tot) : int(tot / 60) + ' hours'} recorded.`,
+            `About ${int(et / 60)} ${tot ? 'more' : 'hours'} estimated.`,
+          ]
+        : [`${y}: ${tot < 600 ? hm(tot) : int(tot / 60) + ' hours'} of training.`, `${act} of ${plural(len, 'day')}.`],
       facts: [plural(ss.length, 'session'), km > 1 && `${dist(km)} run`, best > 1 && `${best}-day streak`],
       cs,
       none: `No workouts recorded in ${y}.`,

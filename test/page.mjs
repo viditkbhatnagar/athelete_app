@@ -20,4 +20,4 @@ export function summary({ end = '2026-12-22', days = 60, sessions = [], col = {}
     ...more,
   };
 }
-export const look = (data, set = {}, swing) => page.derive(data, { ...page.BLANK, ...set }, swing);
+export const look = (data, set = {}, swing, fill) => page.derive(data, { ...page.BLANK, ...set }, swing, fill);

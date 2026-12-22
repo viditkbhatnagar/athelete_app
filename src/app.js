@@ -203,7 +203,7 @@ function showPublic() {
       ...{ id: 'p' + i, ty: 'Tennis', d: day(t), at: startOf(t) % 1440, s: min * 60, shots, km, kcal, hr, sv },
     })),
   };
-  S.pub = { name: court.name };
+  S.pub = { name: court.name, fill: court.estimate || null };
   S.sample = false;
   _D = null;
   render();
@@ -299,31 +299,36 @@ function reader() {
     return w;
   }
 }
-/* A copy holds the whole dashboard in one small file, for a device or address that doesn't share this one's storage. */
-async function saveCopy() {
-  const name = `dashboard-copy-${isoOf(nowDay())}.json`,
-    body = JSON.stringify({ kind: 'dashboard-copy', v: 1, data: S.data, swing: S.swing, set: S.set, ticks: S.ticks, hist: S.hist }),
-    say = t => {
-      const p = $('#copymsg');
-      if (p) p.textContent = t;
-    };
+/* gives the person a file; returns what to tell them */
+async function saveFile(name, type, body) {
   if (window.claude?.use) {
     try {
       const d = await claude.use('downloads');
-      if (!d) return say('This view can’t save files. Open the page in a browser and try again.');
+      if (!d) return 'This view can’t save files. Open the page in a browser and try again.';
       await d.save({ filename: name, data: body });
-      say('Saved. It is your health data, so keep the file private.');
+      return 'Saved.';
     } catch (e) {
-      say(e?.code === 'declined' ? 'Nothing was saved.' : 'The file could not be saved. Try again in a moment.');
+      return e?.code === 'declined' ? 'Nothing was saved.' : 'The file could not be saved. Try again in a moment.';
     }
-    return;
   }
   const a = h('a');
-  a.href = URL.createObjectURL(new Blob([body], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([body], { type }));
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
-  say('Saved. It is your health data, so keep the file private.');
+  return 'Saved.';
+}
+/* A copy holds the whole dashboard in one small file, for a device or address that doesn't share this one's storage. */
+async function saveCopy() {
+  const body = { kind: 'dashboard-copy', v: 1, data: S.data, swing: S.swing, set: S.set, ticks: S.ticks, hist: S.hist },
+    said = await saveFile(`dashboard-copy-${isoOf(nowDay())}.json`, 'application/json', JSON.stringify(body)),
+    p = $('#copymsg');
+  if (p) p.textContent = said === 'Saved.' ? 'Saved. It is your health data, so keep the file private.' : said;
+}
+async function saveSessions(b) {
+  const was = b.textContent;
+  b.textContent = await saveFile(`tennis-${isoOf(nowDay())}.csv`, 'text/csv', sessionsCsv(D()));
+  setTimeout(() => (b.textContent = was), 4000);
 }
 async function openCopy(file) {
   let c = null;
@@ -557,6 +562,11 @@ function drawSetup() {
     )}</select></label></div><div class="two">${f('hrMax', 'Maximum heart rate', `inputmode="numeric" placeholder="${S.data ? 'auto: ' + D().hrMax : 'auto'}"`)}${f('hrRest', 'Resting heart rate', `inputmode="numeric" placeholder="${S.data ? 'auto: ' + int(D().rest) : 'auto'}"`)}</div><p class="fine">Zones follow the heart rate reserve method your Apple Watch uses. If you set zones by hand on the watch, enter your maximum here to match. Seven hours is the usual minimum advised for adults.</p></section>
   <section class="sec" id="sec-goals"><h3>Goals for 2027</h3>${f('big', 'The one thing that would make it a great year', 'maxlength="160"')}<div>${s.goals.map((g, i) => `<div class="li"><span class="x">${esc(g)}</span><button type="button" class="mini" data-del="goals" data-i="${i}" aria-label="Remove">${ic('x')}</button></div>`).join('')}</div><form class="add" data-add="goals"><label class="fld">Add a goal<input id="add-goals" maxlength="160" autocomplete="off" placeholder="Train five days most weeks"></label><button class="btn q s" style="justify-self:start">Add</button></form></section>
   <section class="sec" id="sec-races"><h3>Races</h3><div>${s.races.map((r, i) => `<div class="li"><span class="x">${esc(r.name)}<small>${dFull(dn(r.date))}${r.km ? ', ' + dist(+r.km) : ''}${r.goal ? ', goal ' + esc(r.goal) : ''}</small></span><button type="button" class="mini" data-del="races" data-i="${i}" aria-label="Remove ${esc(r.name)}">${ic('x')}</button></div>`).join('') || '<p class="fine">None yet.</p>'}</div><div id="rslot"></div></section>
+  ${
+    mine() && can('tennis')
+      ? `<section class="sec" id="sec-fill"><h3>Missing tennis</h3><p class="hint">If recordings from a time when you played are gone, estimate those days from the sessions you still have. Estimates are drawn fainter and stay out of averages, records and training load.</p><div class="two"><label class="fld">From<input type="date" data-fill="from" id="fl-from" value="${esc(s.fill?.from || '')}"></label><label class="fld">To<input type="date" data-fill="to" id="fl-to" value="${esc(s.fill?.to || '')}"></label></div><div class="two"><label class="fld">Shortest day, minutes<input data-fill="lo" id="fl-lo" inputmode="numeric" value="${s.fill?.lo || 60}" autocomplete="off"></label><label class="fld">Longest day, minutes<input data-fill="hi" id="fl-hi" inputmode="numeric" value="${s.fill?.hi || 120}" autocomplete="off"></label></div><label class="li"><span class="x">Leave out days the watch disagrees with<small>Days when it logged under ${REST_DAY} exercise minutes</small></span><input type="checkbox" class="sw" data-fill="skip" ${s.fill?.skip ? 'checked' : ''}></label>${s.fill ? `<div class="do"><button type="button" class="btn q s" data-nofill>Remove the estimates</button><span class="fine">${plural(D().est.length, 'day')} estimated</span></div>` : ''}</section>`
+      : ''
+  }
   <section class="sec" id="sec-week"><h3>Weekly plan</h3><p class="hint">What each day is for, and roughly how long. Leave rest days blank.</p><datalist id="kinds">${['Easy run', 'Long run', 'Intervals', 'Tempo run', 'Strength', 'Easy ride', 'Long ride', 'Swim', 'Tennis', 'Yoga', 'Mobility', 'Walk'].map(x => `<option>${x}</option>`).join('')}</datalist><div style="display:grid;gap:8px">${seq(7, k => `<div class="wk"><span>${DOW[(k + 1) % 7]}</span><input data-w="${k}" data-j="0" id="w${k}a" list="kinds" maxlength="40" aria-label="${DOW[(k + 1) % 7]} session" value="${esc(s.week[k]?.[0] || '')}" autocomplete="off"><input data-w="${k}" data-j="1" id="w${k}b" inputmode="numeric" placeholder="min" aria-label="${DOW[(k + 1) % 7]} minutes" value="${esc(s.week[k]?.[1] || '')}" autocomplete="off"></div>`).join('')}</div></section>
   <section class="sec" id="sec-checks"><h3>Daily checklist</h3><div class="chips">${IDEAS.map(x => `<button type="button" class="chip" data-chip="${x}" aria-pressed="${s.checks.includes(x)}">${x}</button>`).join('')}</div><div>${s.checks
     .filter(x => !IDEAS.includes(x))
@@ -598,6 +608,16 @@ setup.addEventListener('input', e => {
     r[+el.dataset.j] = +el.dataset.j ? parseInt(el.value) || '' : el.value.trim();
     s.week = { ...s.week, [w]: r[0] ? r : null };
     if (!s.weekAt) s.weekAt = nowDay();
+    return soon();
+  }
+  if (el.dataset.fill) {
+    const f = q => $('#fl-' + q, setup).value,
+      lo = clamp(parseInt(f('lo')) || 60, 15, 300),
+      hi = clamp(parseInt(f('hi')) || 120, 15, 300);
+    s.fill =
+      f('from') && f('to') && f('from') <= f('to')
+        ? { from: f('from'), to: f('to'), lo: Math.min(lo, hi), hi: Math.max(lo, hi), skip: $('[data-fill=skip]', setup).checked }
+        : null;
     return soon();
   }
   if (el.dataset.tab) {
@@ -647,6 +667,12 @@ setup.addEventListener('click', e => {
   if (e.target === setup) return setup.close();
   const b = e.target.closest('button');
   if (!b) return;
+  if ('nofill' in b.dataset) {
+    S.set.fill = null;
+    keep();
+    redo();
+    return drawSetup();
+  }
   const s = S.set,
     d = b.dataset,
     mv = (k, by) => {
@@ -740,6 +766,7 @@ document.addEventListener('click', async e => {
       )}<li><button type="button" data-do="load">${ic('update')}Load an export</button></li><li><button type="button" data-do="setup">${ic('setup')}Setup</button></li></ul>`;
     $('#menu').showModal();
   } else if (k === 'copy') saveCopy();
+  else if (k === 'csv') saveSessions(b);
   else if (k === 'swing') askSwing();
   else if (k === 'swing-add') addSwing();
   else if (k === 'wipe') {

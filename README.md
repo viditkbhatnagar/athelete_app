@@ -32,6 +32,18 @@ Each line is matched to the session the watch logged at the same time.
 
 ![The Tennis screen, showing a made-up athlete](docs/tennis.jpg)
 
+## Days whose recordings are gone
+
+SwingVision deleted most of the sessions from September 2020 to August 2024. The Tennis screen can fill such a stretch with estimates (**Setup > Missing tennis**). For each day without a recorded session it borrows one played at the same time of year, keeps the length inside limits you set, and scales shots, distance and energy to match.
+
+An estimate is a plausible day, not a record of what happened. So estimates are:
+
+- drawn fainter and labelled everywhere, including on the public page;
+- worked out in the browser from the recorded sessions, never stored among them;
+- left out of averages, personal bests, training load, zones and recovery.
+
+**Download all sessions** gives a CSV of both, with a `source` column. Train a model on the recorded rows only: the estimated ones were made from them.
+
 ## Run it
 
 Needs Node 22 or later. There is nothing to install.
@@ -46,10 +58,10 @@ npm run sample   # rebuilds the made-up athlete
 To update the public tennis:
 
 ```sh
-node tools/make-tennis.mjs export.zip --name Vidit --shots profile.txt
+node tools/make-tennis.mjs export.zip --name Vidit --shots profile.txt --fill 2020-09-01,2024-08-31,90,150
 ```
 
-`profile.txt` is the text copied from the SwingVision profile page. Leave `--shots` out if there is nothing new.
+`profile.txt` is the text copied from the SwingVision profile page. `--fill` names the stretch to estimate, with the shortest and longest day in minutes. Leave either out if it isn't needed.
 
 ## How the numbers are made
 
@@ -70,6 +82,7 @@ It is insight only, not medical advice. A card without data is left out rather t
 | `src/core.js` | Settings, storage and the sums |
 | `src/charts.js` | Charts, drawn as SVG |
 | `src/screens.js`, `src/tennis.js` | The screens |
+| `src/fill.js` | Estimates for days whose recordings are gone |
 | `src/app.js` | Start screen, loading, setup |
 | `build.mjs` | Puts it all into one page |
 | `tools/` | The made-up athlete, the public tennis file, a local server |

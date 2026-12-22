@@ -26,6 +26,6 @@ test('the public file holds tennis and nothing else', () => {
   });
   const file = JSON.parse(fs.readFileSync(out, 'utf8'));
   fs.rmSync(dir, { recursive: true });
-  assert.deepEqual(Object.keys(file), ['name', 'end', 'fields', 'sessions']);
+  assert.deepEqual(Object.keys(file), ['name', 'end', 'estimate', 'fields', 'sessions']);
   assert.deepEqual(file.sessions, [['2026-12-21T19:05', 90, null, 2.9, 610, 133]]);
 });

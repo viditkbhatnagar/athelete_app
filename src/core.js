@@ -205,6 +205,7 @@ const BLANK = {
   notes: [],
   sync: null,
   wiped: 0,
+  fill: null, // {from, to, lo, hi, skip}: days whose tennis recordings are gone
   skip: false,
 };
 /* shown only beside the made-up sample athlete */
@@ -424,7 +425,9 @@ async function wipe() {
 
 /* ===== the sums ===== */
 let _D = null;
-const D = () => _D || (_D = derive(S.data, eff(), S.sample ? S.data.swing : S.pub ? [] : S.swing?.rows));
+const D = () =>
+  _D ||
+  (_D = derive(S.data, eff(), S.sample ? S.data.swing : S.pub ? [] : S.swing?.rows, S.sample ? null : S.pub ? S.pub.fill : S.set.fill));
 const W_READY = { hrv: 0.35, asleep: 0.3, rhr: 0.2, load: 0.15 };
 /* A recording left running: over four hours, with the heart near rest for most of it. Only the minutes with a raised heart rate
    count, meaning 30% of the way from resting to maximum. Returns null for a normal session. */
@@ -448,7 +451,7 @@ const curveOf = (D, s) => {
   const c = D.d.curve[s.id];
   return c?.hr && s.left ? played(c, s.line) : c;
 };
-function derive(d, set, swing = []) {
+function derive(d, set, swing = [], fill = null) {
   const s0 = dn(d.start),
     n = dn(d.end) - s0 + 1,
     L = n - 1,
@@ -526,6 +529,11 @@ function derive(d, set, swing = []) {
     })
     .filter(s => s.i >= 0 && s.i <= L)
     .sort((a, b) => a.i - b.i || a.at - b.at);
+  /* estimates live beside the recorded sessions, never among them */
+  D.fill = fill;
+  D.est = fillGaps(onCourt(D), fill, day => D.at('ex', day - s0));
+  D.estOn = new Map(D.est.map(s => [dn(s.d), s]));
+  D.first = Math.min(s0, D.est.length ? dn(D.est[0].d) : s0);
   D.byId = new Map(D.ses.map(s => [s.id, s]));
   D.mins = new Array(n).fill(0);
   D.load = new Array(n).fill(0);

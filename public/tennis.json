@@ -1,6 +1,7 @@
 {
   "name": "Vidit",
   "end": "2026-12-22",
+  "estimate": {"from":"2020-09-01","to":"2024-08-31","lo":90,"hi":150},
   "fields": ["start", "minutes", "shots", "km", "kcal", "heart rate", "only SwingVision"],
   "sessions": [
     ["2022-04-18T19:09",74,336,null,null,null],
