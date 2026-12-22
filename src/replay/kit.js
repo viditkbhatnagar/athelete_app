@@ -381,7 +381,10 @@ export class Ribbon {
 export function mark(colour) {
   const m = new Mesh(
     new RingGeometry(0.1, 0.15, 40),
-    new MeshBasicMaterial({ map: (dot ||= blank()), color: colour, transparent: true, opacity: 0.9, side: DoubleSide, depthWrite: false }),
+    new MeshBasicMaterial({
+      ...{ map: (dot ||= blank()), color: colour, transparent: true, opacity: 0.9, side: DoubleSide, depthWrite: false },
+      ...{ polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }, // above the wear painted on the court, also from far away
+    }),
   );
   m.rotation.x = -Math.PI / 2;
   m.position.y = 0.012;
