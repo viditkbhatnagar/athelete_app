@@ -2,7 +2,7 @@
 
 A training and health dashboard for Apple Watch. It reads the `export.zip` that Apple's Health app makes, in the browser, and draws eleven screens from it: today, health, tennis, workouts, a workout analyzer, a plan calendar, races, year in review, nutrition, goals and notes, and wearables.
 
-The export is opened in the browser and never uploaded. There is no server, no account and no tracking.
+The export is opened in the browser and never uploaded. There is no account and no tracking. If you want the dashboard to update itself, it can keep your daily numbers in a small private store of your own.
 
 Live at **https://athelete-app.vercel.app**
 
@@ -16,9 +16,36 @@ Live at **https://athelete-app.vercel.app**
 
 On an iPhone, add the site to the Home Screen first and load the export inside that app. Safari clears a site's saved data after a week without a visit, but keeps it for Home Screen apps.
 
+## Keep it up to date by itself
+
+A website can't read Apple Health. An iPhone app can, so [Health Auto Export](https://apps.apple.com/app/id1115567069) sends new numbers to this site a few times a day. Sending by itself is part of that app's paid plan.
+
+```
+Apple Watch → Health → Health Auto Export → /api/health → private store → dashboard
+```
+
+Set up the store once, from this folder:
+
+```sh
+vercel blob create-store dashboard --access private --region bom1
+vercel env add DASHBOARD_KEY production    # paste a long random key
+vercel deploy --prod
+```
+
+Then, on each device, open **Setup > Connect this device** and enter the key. On the iPhone, **Setup > Daily pickup** has two buttons that fill in the app for you.
+
+- Every request for private data needs the key. Without it the site shows the public tennis page and nothing more.
+- Only numbers a screen uses are kept. Routes, device names and every other metric are dropped on arrival.
+- The phone sends the last seven days each time, so a missed run mends itself. After a longer gap, load a new export.
+- iOS only lets the app read Health while the iPhone is unlocked, so numbers arrive through the day, not at a fixed time.
+- Shot counts don't pass through Apple Health. They still come from **Tennis > Update shots**.
+- **Setup > Delete my health data** empties the store. Delete the two automations in the app as well, or new days keep arriving.
+
 ## What everyone can see
 
 The site opens on one person's tennis, from `public/tennis.json`. That file holds when each session started, its minutes, shots, distance, energy and average heart rate, and nothing else. Delete it and the site opens on its start screen instead.
+
+With daily pickup on, new tennis sessions join that page by themselves. **Setup > Daily pickup** has a switch for it.
 
 ## Tennis and SwingVision
 
@@ -44,16 +71,23 @@ An estimate is a plausible day, not a record of what happened. So estimates are:
 
 **Download all sessions** gives a CSV of both, with a `source` column. Train a model on the recorded rows only: the estimated ones were made from them.
 
+## Tables for a model
+
+**Setup > Your data > Download every day as a table** gives one row a day: tennis minutes and shots, load, sleep, heart rate variability, resting heart rate and everything else that was measured. **Tennis > Download all sessions** gives one row a session. Both have a column that says whether the tennis was recorded or estimated.
+
 ## Run it
 
-Needs Node 22 or later. There is nothing to install.
+Needs Node 22 or later.
 
 ```sh
+npm install      # only the store's library, for api/
 npm start        # build, then serve on http://localhost:4173
 npm test
 npm run build    # writes dist/
 npm run sample   # rebuilds the made-up athlete
 ```
+
+To try the store without Vercel, use a folder instead: `DASHBOARD_KEY=TEST STORE_DIR=private/store npm start`.
 
 To update the public tennis:
 
@@ -83,7 +117,10 @@ It is insight only, not medical advice. A card without data is left out rather t
 | `src/charts.js` | Charts, drawn as SVG |
 | `src/screens.js`, `src/tennis.js` | The screens |
 | `src/fill.js` | Estimates for days whose recordings are gone |
+| `src/pickup.js` | The key, the private store and daily pickup |
+| `src/tables.js` | The two tables |
 | `src/app.js` | Start screen, loading, setup |
+| `api/`, `lib/` | The receiver, the private store and the key check, on Vercel |
 | `build.mjs` | Puts it all into one page |
 | `tools/` | The made-up athlete, the public tennis file, a local server |
 
