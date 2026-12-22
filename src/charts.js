@@ -113,7 +113,9 @@ function plot(min, label, paint) {
     const p = el._p;
     if (!p?.n || !/^Arrow(Left|Right)$/.test(e.key)) return;
     e.preventDefault();
-    point(clamp((el._k ?? (e.key === 'ArrowLeft' ? p.n : -1)) + (e.key === 'ArrowLeft' ? -1 : 1), 0, p.n - 1));
+    const by = e.key === 'ArrowLeft' ? -1 : 1,
+      from = el._k ?? (by < 0 ? p.n : -1);
+    point(clamp(p.next ? p.next(from, by) : from + by, 0, p.n - 1));
   });
   RO.observe(el);
   return el;
@@ -134,6 +136,15 @@ function ticks(lo, hi, want = 3, steps) {
 function dateTicks(a, n, W) {
   const max = Math.max(2, Math.floor(W / 74)),
     out = [];
+  if (n > 500) {
+    // more than a year and a half: name the years, with midsummer between them when there is room
+    for (let i = 0; i < n; i++) {
+      const d = ut(a + i),
+        m = d.getUTCMonth();
+      if (d.getUTCDate() === 1 && (m === 0 || (m === 6 && n / 182 < max))) out.push([i, m ? 'Jul' : String(d.getUTCFullYear())]);
+    }
+    return out.filter(x => x[0] > n * 0.02 && x[0] < n * 0.98);
+  }
   if (n > 75) {
     let m = [],
       prev = -1;
@@ -157,7 +168,7 @@ const xText = (T, X, W, H, l, r) =>
     return `<text x="${clamp(x, l + w, W - r - w).toFixed(1)}" y="${H - 5}" text-anchor="middle">${esc(t)}</text>`;
   }).join('');
 
-/* line chart: s:[{n,v,cls,c,fill}], band:{lo,hi,n}, ref:{v,n}, x:titles, xt(W):ticks */
+/* line chart: s:[{n,v,cls,c,fill}], band:{lo,hi,n}, ref:{v,n}, x:titles, xt(W):ticks, snap: point at the nearest day that has a value */
 function lines(o) {
   const n = o.s[0].v.length;
   return plot(o.h || 150, o.label, (W, H) => {
@@ -234,7 +245,18 @@ function lines(o) {
       svg: g,
       n,
       base: H - b,
-      near: x => Math.round(((x - l) / iw) * (n - 1)),
+      near: x => {
+        const i = Math.round(((x - l) / iw) * (n - 1));
+        if (o.snap) for (let k = 0; k < n / 10; k++) for (const j of [i - k, i + k]) if (o.s[0].v[j] != null) return j;
+        return i;
+      },
+      next: o.snap
+        ? (i, by) => {
+            let j = i + by;
+            while (j > 0 && j < n - 1 && o.s[0].v[j] == null) j += by;
+            return j;
+          }
+        : null,
       at: i => {
         const rows = [],
           dots = [];

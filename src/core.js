@@ -143,6 +143,7 @@ const sportName = (ty, indoor) => {
 const TABS = [
   ['today', 'Today'],
   ['health', 'Health'],
+  ['tennis', 'Tennis'],
   ['workouts', 'Workouts'],
   ['session', 'Workout analyzer'],
   ['calendar', 'Plan calendar'],

@@ -11,11 +11,17 @@ const can = id => {
         ? d.sessions.length > 0
         : id === 'health'
           ? has('asleep', 'hrv', 'rhr', 'vo2', 'weight')
-          : true;
+          : id === 'tennis'
+            ? D().ses.some(s => s.g === 'tennis')
+            : true;
 };
 const order = () => {
-  const o = S.set.order.filter(x => TAB[x]);
-  return ['today', ...[...o, ...TABS.map(t => t[0]).filter(x => !o.includes(x))].filter(x => x !== 'today')];
+  // your order; a screen added since you chose it goes in where it normally sits
+  const o = S.set.order.filter(x => TAB[x] && x !== 'today');
+  TABS.forEach(([x], i) => {
+    if (x !== 'today' && !o.includes(x)) o.splice(o.indexOf(TABS[i - 1][0]) + 1, 0, x);
+  });
+  return ['today', ...o];
 };
 const shown = () => order().filter(x => x === 'today' || (can(x) && !S.set.off.includes(x)));
 
@@ -388,6 +394,7 @@ const setup = $('#setup'),
   ABOUT = {
     today: 'Readiness, this week, last workout, countdown, checklist',
     health: 'Sleep, HRV, resting heart rate, vitals, weight',
+    tennis: 'Time on court, shots, heart rate, recovery, personal bests',
     workouts: 'Sessions, load and fitness, sport split, zones',
     session: 'One session: heart rate, pace, height, splits, drift',
     calendar: 'This month, planned next to logged',
