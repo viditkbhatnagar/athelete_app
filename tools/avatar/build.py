@@ -6,7 +6,7 @@
    makehuman-data folder:  the npm package makehuman-data 0.0.2, unpacked (clothes, hair, eyes and their pictures)
    Needs numpy, scipy, pillow and opencv-python.
 """
-import gzip, json, sys, struct
+import base64, gzip, json, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -191,8 +191,8 @@ def main():
         print(f'{p.name:7} {len(v):6} vertices {len(idx) // 3:6} triangles  y {lo[1]:.2f} to {hi[1]:.2f}')
         head['parts'].append({'n': p.name, 'lo': lo.tolist(), 's': scale, 'pos': put(np.round((pos - lo) / scale).astype('<u2')), 'nrm': put(np.round(nrm[v] * 127).astype('i1')), 'uv': put(np.round(np.clip(uv, 0, 1) * 65535).astype('<u2')), 'bone': put(top.astype('u1')), 'w': put(q.astype('u1')), 'idx': put(idx.astype('<u2' if len(v) < 65536 else '<u4'))})
     head['height'] = float(np.ptp(base[:13380, 1]) / 10)
-    js = json.dumps(head, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
-    (OUT / 'player.bin').write_bytes(struct.pack('<I', len(js)) + js + bytes(blob)); print('player.bin', len(js) + len(blob))
+    head['data'] = base64.b64encode(bytes(blob)).decode()                   # as text, because some hosts serve no binary files
+    (OUT / 'player.json').write_text(json.dumps(head, separators=(',', ':'))); print('player.json', (OUT / 'player.json').stat().st_size)
 
     # ------------------------------------------------------------ pictures
     def tex(path): return cv2.imread(str(PROXY / path), cv2.IMREAD_UNCHANGED)

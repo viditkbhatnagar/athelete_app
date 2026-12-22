@@ -143,11 +143,11 @@ test('every stroke has a contact in front of the player', () => {
 });
 
 test('the player model is complete', () => {
-  const raw = readFileSync(new URL('../public/replay/player.bin', import.meta.url)),
-    n = raw.readUInt32LE(0),
-    head = JSON.parse(raw.subarray(4, 4 + n));
+  const head = JSON.parse(readFileSync(new URL('../public/replay/player.json', import.meta.url), 'utf8')),
+    size = Buffer.from(head.data, 'base64').length;
   assert.equal(head.bones.length, 52);
   assert.deepEqual(head.parts.map(p => p.n).sort(), ['brows', 'eyes', 'hair', 'lashes', 'shirt', 'shoes', 'shorts', 'skin']);
+  for (const p of head.parts) assert.ok(p.idx[0] + p.idx[1] * 2 <= size, p.n);
 });
 test('any tennis session can be replayed, and nothing else', () => {
   assert.ok(page.canPlay({ g: 'tennis', min: 90, shots: 12 }));

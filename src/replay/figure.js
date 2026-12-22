@@ -25,16 +25,19 @@ const picture = async (url, linear) => {
   map.needsUpdate = true;
   return map;
 };
+const fetched = async url => {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url} ${r.status}`);
+  return r.json();
+};
 export async function loadBody(at = 'replay/') {
-  const [raw, ...maps] = await Promise.all([
-    fetch(at + 'player.bin').then(r => r.arrayBuffer()),
-    ...['skin.jpg', 'eye.jpg', 'brow.webp', 'lash.webp', 'hair.webp', 'cloth.jpg', 'shoe.jpg'].map(n => picture(at + n)),
-    picture(at + 'folds.jpg', true),
-  ]);
-  const long = new DataView(raw).getUint32(0, true),
-    head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, long))),
-    from = 4 + long,
-    read = (Type, [at, n]) => new Type(raw.slice(from + at, from + at + n * Type.BYTES_PER_ELEMENT));
+  const [head, ...maps] = await Promise.all([
+      fetched(at + 'player.json'),
+      ...['skin.jpg', 'eye.jpg', 'brow.webp', 'lash.webp', 'hair.webp', 'cloth.jpg', 'shoe.jpg'].map(n => picture(at + n)),
+      picture(at + 'folds.jpg', true),
+    ]),
+    raw = Uint8Array.from(atob(head.data), c => c.charCodeAt(0)).buffer,
+    read = (Type, [from, n]) => new Type(raw.slice(from, from + n * Type.BYTES_PER_ELEMENT));
   const shapes = {};
   for (const p of head.parts) {
     const g = new BufferGeometry(),
