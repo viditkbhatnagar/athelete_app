@@ -67,26 +67,6 @@ function joinSwing(sessions, rows) {
   return { shots, only };
 }
 
-/* Every session as a table, for a spreadsheet or a model. The source column says which rows were recorded; a model should learn from
-   those alone, because the estimated rows were made from them. */
-function sessionsCsv(D) {
-  const line = s => [
-    s.d,
-    clock(s.at),
-    Math.round(s.min),
-    s.shots ?? '',
-    s.km ?? '',
-    s.kcal ?? '',
-    s.hr ?? '',
-    s.est ? 'estimated' : s.sv ? 'recorded, SwingVision' : 'recorded, Apple Watch',
-    s.est && s.doubt != null ? (s.doubt ? 'yes' : '') : '',
-  ];
-  const rows = [...onCourt(D), ...D.est].sort((a, b) => (a.d + clock(a.at) < b.d + clock(b.at) ? -1 : 1)).map(line);
-  return ['date', 'start', 'minutes', 'shots', 'km', 'kcal', 'heart_rate', 'source', 'watch_disagrees']
-    .join()
-    .concat('\n', rows.map(r => r.map(v => (/[,"]/.test(v) ? `"${v}"` : v)).join()).join('\n'), '\n');
-}
-
 /* ===== the Tennis screen ===== */
 /* a recording under five minutes is a false start, not a session */
 const onCourt = D => D.ses.filter(s => s.g === 'tennis' && s.min >= 5);

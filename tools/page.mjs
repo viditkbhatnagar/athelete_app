@@ -2,11 +2,12 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-const files = ['core.js', 'screens.js', 'tennis.js', 'fill.js'];
+const files = ['core.js', 'screens.js', 'tennis.js', 'fill.js', 'tables.js'];
 const code = files.map(f => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')).join('\n');
 const names = [
   'BLANK',
   'S',
+  'daysCsv',
   'derive',
   'dn',
   'effort',

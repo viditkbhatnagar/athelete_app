@@ -325,9 +325,12 @@ async function saveCopy() {
     p = $('#copymsg');
   if (p) p.textContent = said === 'Saved.' ? 'Saved. It is your health data, so keep the file private.' : said;
 }
-async function saveSessions(b) {
+async function saveTable(b) {
   const was = b.textContent;
-  b.textContent = await saveFile(`tennis-${isoOf(nowDay())}.csv`, 'text/csv', sessionsCsv(D()));
+  b.textContent =
+    b.dataset.do === 'days'
+      ? await saveFile(`days-${isoOf(nowDay())}.csv`, 'text/csv', daysCsv(D()))
+      : await saveFile(`tennis-${isoOf(nowDay())}.csv`, 'text/csv', sessionsCsv(D()));
   setTimeout(() => (b.textContent = was), 4000);
 }
 async function openCopy(file) {
@@ -578,7 +581,7 @@ function drawSetup() {
       '',
     )}</div><form class="add" data-add="checks"><label class="fld">Add your own<input id="add-checks" maxlength="60" autocomplete="off"></label><button class="btn q s" style="justify-self:start">Add</button></form></section>
   ${can('food') ? `<section class="sec" id="sec-food"><h3>Food targets, per day</h3><div class="two">${f('food.protein', 'Protein, g', 'inputmode="numeric"')}${f('food.carbs', 'Carbs, g', 'inputmode="numeric"')}</div><div class="two">${f('food.fat', 'Fat, g', 'inputmode="numeric"')}${f('food.kcal', 'Calories, kcal', 'inputmode="numeric"')}</div></section>` : ''}
-  <section class="sec" id="sec-data" style="border:0;padding-bottom:40px"><h3>Your data</h3><p class="fine">${mine() ? `Export from ${dFull(dn(S.data.end))}, ${plural(D().ses.filter(x => !x.sv).length, 'workout')}.` : 'No export loaded.'} Your setup choices are saved ${cloud.state === 'on' ? 'privately in your Claude account' : 'in this browser'}.</p><div class="do"><button type="button" class="btn s" data-do="load">${mine() ? 'Load a newer export' : 'Choose export.zip'}</button></div>${mine() ? `${window.claude ? `<label class="li"><span class="x">Show my numbers on all my devices<small>${cloud.state === 'on' ? 'Keeps the daily summary in this page’s private storage in your Claude account. The export is never saved, and routes are outlines without coordinates. Claude can read it when you ask for coaching.' : 'Needs a signed-in Claude account, which this view doesn’t have.'}</small></span><input type="checkbox" class="sw" data-sync ${s.sync ? 'checked' : ''} ${cloud.state === 'on' ? '' : 'disabled'}></label>` : ''}<p class="fine" id="copymsg" aria-live="polite">A copy puts your numbers, goals and plan in one small file. Open it in this dashboard on another device or web address to carry on there.</p><div class="do"><button type="button" class="btn q s" data-do="copy">Save a copy</button><button type="button" class="btn q s" data-do="wipe">Delete my health data</button></div>` : ''}</section>`;
+  <section class="sec" id="sec-data" style="border:0;padding-bottom:40px"><h3>Your data</h3><p class="fine">${mine() ? `Export from ${dFull(dn(S.data.end))}, ${plural(D().ses.filter(x => !x.sv).length, 'workout')}.` : 'No export loaded.'} Your setup choices are saved ${cloud.state === 'on' ? 'privately in your Claude account' : 'in this browser'}.</p><div class="do"><button type="button" class="btn s" data-do="load">${mine() ? 'Load a newer export' : 'Choose export.zip'}</button></div>${mine() ? `${window.claude ? `<label class="li"><span class="x">Show my numbers on all my devices<small>${cloud.state === 'on' ? 'Keeps the daily summary in this page’s private storage in your Claude account. The export is never saved, and routes are outlines without coordinates. Claude can read it when you ask for coaching.' : 'Needs a signed-in Claude account, which this view doesn’t have.'}</small></span><input type="checkbox" class="sw" data-sync ${s.sync ? 'checked' : ''} ${cloud.state === 'on' ? '' : 'disabled'}></label>` : ''}<p class="fine" id="copymsg" aria-live="polite">A copy puts your numbers, goals and plan in one small file. Open it in this dashboard on another device or web address to carry on there.</p><div class="do"><button type="button" class="btn q s" data-do="copy">Save a copy</button><button type="button" class="btn q s" data-do="days">Download every day as a table</button><button type="button" class="btn q s" data-do="wipe">Delete my health data</button></div>` : ''}</section>`;
   if (S.pub) for (const k of ['tabs', 'you', 'goals', 'races', 'week', 'checks']) $('#sec-' + k, setup).remove();
   if (S.pub) return;
   const wh = $('[data-f=weekH]', setup);
@@ -766,7 +769,7 @@ document.addEventListener('click', async e => {
       )}<li><button type="button" data-do="load">${ic('update')}Load an export</button></li><li><button type="button" data-do="setup">${ic('setup')}Setup</button></li></ul>`;
     $('#menu').showModal();
   } else if (k === 'copy') saveCopy();
-  else if (k === 'csv') saveSessions(b);
+  else if (k === 'csv' || k === 'days') saveTable(b);
   else if (k === 'swing') askSwing();
   else if (k === 'swing-add') addSwing();
   else if (k === 'wipe') {
