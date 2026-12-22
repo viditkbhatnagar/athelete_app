@@ -1,0 +1,118 @@
+// The player's body: a skinned model with 52 bones, all driven from the outside. The model comes from tools/avatar/build.py.
+import {
+  Bone,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  DoubleSide,
+  Matrix4,
+  MeshPhysicalMaterial,
+  MeshStandardMaterial,
+  Skeleton,
+  SkinnedMesh,
+  SRGBColorSpace,
+  Texture,
+  Vector3,
+} from 'three';
+
+const picture = async (url, linear) => {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  const map = new Texture(image);
+  if (!linear) map.colorSpace = SRGBColorSpace;
+  map.anisotropy = 4;
+  map.needsUpdate = true;
+  return map;
+};
+export async function loadBody(at = 'replay/') {
+  const [raw, ...maps] = await Promise.all([
+    fetch(at + 'player.bin').then(r => r.arrayBuffer()),
+    ...['skin.jpg', 'eye.jpg', 'brow.webp', 'lash.webp', 'hair.webp', 'cloth.jpg', 'shoe.jpg'].map(n => picture(at + n)),
+    picture(at + 'folds.jpg', true),
+  ]);
+  const long = new DataView(raw).getUint32(0, true),
+    head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, long))),
+    from = 4 + long,
+    read = (Type, [at, n]) => new Type(raw.slice(from + at, from + at + n * Type.BYTES_PER_ELEMENT));
+  const shapes = {};
+  for (const p of head.parts) {
+    const g = new BufferGeometry(),
+      q = read(Uint16Array, p.pos),
+      pos = new Float32Array(q.length);
+    for (let i = 0; i < q.length; i++) pos[i] = p.lo[i % 3] + q[i] * p.s;
+    g.setAttribute('position', new BufferAttribute(pos, 3));
+    g.setAttribute('normal', new BufferAttribute(read(Int8Array, p.nrm), 3, true));
+    g.setAttribute('uv', new BufferAttribute(read(Uint16Array, p.uv), 2, true));
+    g.setAttribute('skinIndex', new BufferAttribute(read(Uint8Array, p.bone), 4));
+    g.setAttribute('skinWeight', new BufferAttribute(read(Uint8Array, p.w), 4, true));
+    g.setIndex(new BufferAttribute(read(Uint16Array, p.idx), 1));
+    shapes[p.n] = g;
+  }
+  const [skin, eye, brow, lash, hair, cloth, shoe, folds] = maps;
+  return { bones: head.bones, height: head.height, shapes, maps: { skin, eye, brow, lash, hair, cloth, shoe, folds } };
+}
+
+/* one person made from the body: his own colours and height, and a place for every bone */
+export class Figure {
+  constructor(
+    body,
+    { height = body.height, skin = '#c99a78', shirt = '#ffffff', shorts = '#1d2736', shoes = '#ffffff', hair = '#ffffff' } = {},
+  ) {
+    this.body = body;
+    this.k = height / body.height;
+    this.bones = body.bones.map(b => {
+      const bone = new Bone();
+      bone.name = b.n;
+      bone.matrixAutoUpdate = false;
+      return bone;
+    });
+    this.rest = body.bones.map(b => new Matrix4().makeTranslation(-b.a[0], -b.a[1], -b.a[2]));
+    this.skeleton = new Skeleton(this.bones, this.rest);
+    const m = body.maps,
+      soft = o => new MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }),
+      look = {
+        skin: new MeshPhysicalMaterial({
+          map: m.skin,
+          color: new Color(skin),
+          roughness: 0.62,
+          metalness: 0,
+          sheen: 0.25,
+          sheenRoughness: 0.6,
+          sheenColor: new Color('#ffb59a'),
+        }),
+        /* a little light of their own, or the shade of the brow makes them black holes */
+        eyes: new MeshPhysicalMaterial({
+          map: m.eye,
+          emissiveMap: m.eye,
+          emissive: new Color('#ffffff'),
+          emissiveIntensity: 0.12,
+          roughness: 0.2,
+          clearcoat: 0.6,
+          clearcoatRoughness: 0.1,
+        }),
+        brows: soft({ map: m.brow, transparent: true, alphaTest: 0.25, depthWrite: false }),
+        lashes: soft({ map: m.lash, transparent: true, alphaTest: 0.3, depthWrite: false }),
+        hair: soft({ map: m.hair, color: new Color(hair), alphaTest: 0.42, side: DoubleSide, roughness: 0.55 }),
+        shirt: soft({ map: m.cloth, normalMap: m.folds, color: new Color(shirt), side: DoubleSide }),
+        shorts: soft({ map: m.cloth, color: new Color(shorts), side: DoubleSide }),
+        shoes: soft({ map: m.shoe, color: new Color(shoes), roughness: 0.6 }),
+      };
+    this.look = look;
+    this.meshes = Object.entries(body.shapes).map(([n, g]) => {
+      const mesh = new SkinnedMesh(g, look[n]);
+      mesh.name = n;
+      mesh.bindMode = 'detached';
+      mesh.bind(this.skeleton, new Matrix4());
+      mesh.frustumCulled = false;
+      mesh.castShadow = !/brows|lashes|eyes/.test(n);
+      mesh.receiveShadow = !/brows|lashes|eyes/.test(n);
+      return mesh;
+    });
+  }
+  /* places[i] = {p: where the bone's joint is, q: how far it has turned from the rest pose} */
+  place(places) {
+    const s = new Vector3(this.k, this.k, this.k);
+    places.forEach((x, i) => this.bones[i].matrixWorld.compose(x.p, x.q, s));
+  }
+}
