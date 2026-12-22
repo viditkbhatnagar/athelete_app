@@ -1579,6 +1579,9 @@ dialog::backdrop {
 .sec details .do {
   margin-top: 14px;
 }
+.sec .more {
+  margin-top: 16px;
+}
 .sec h3 {
   font:
     600 15px/1.3 Manrope,

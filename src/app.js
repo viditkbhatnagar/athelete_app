@@ -798,6 +798,7 @@ document.addEventListener('click', async e => {
     askKey();
   } else if (k === 'disconnect') disconnect();
   else if (k === 'pickup') openSetup('pickup');
+  else if (k === 'give') give(b);
   else if (k === 'swing') askSwing();
   else if (k === 'swing-add') addSwing();
   else if (k === 'wipe') {
