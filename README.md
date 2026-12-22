@@ -71,15 +71,31 @@ Every tennis session has a play button. It opens a 3D court, true to size, where
 
 The light is that of the hour and month of the session: the real height of the sun, dusk, or floodlights once it is dark. The players change ends as in a match.
 
-![A session on the 3D court, showing a made-up athlete](docs/replay.jpg)
+![A filmed rally with the coach open. White: the ball that was played. Green: the better choice](docs/replay.jpg)
 
 The watch gives totals for a session, not each shot, so this is a reconstruction:
 
 - **From the session:** how many shots there were, how long it lasted, the time of day, and the heart rate at each moment if the watch kept it.
-- **Filled in to fit:** which shot came when, its type, speed and direction. They follow the shares and speeds under **Your game** in the player.
+- **Filled in to fit:** which shot came when, its type, speed and direction. They follow the shares and speeds under **Your game** in the player. It is drawn one against one, also when the session was doubles.
 - A session without a shot count gets your usual number of shots an hour.
 
 The same session always replays the same way. The ball obeys gravity, drag, spin and the bounce of a hard court.
+
+The strokes are recorded ones: the opponent's from two open motion-capture collections, the player's own forehand and backhand from a video of him, each the average of several of his swings.
+
+## Rallies from a video
+
+**From your video**, first in the player's list, is different: 27 rallies with 78 of his shots, read from an 11-minute phone video. Nothing in it is filled in from totals.
+
+- The camera is worked out from the lines of the court, the ball from its place in each picture, and the flight between two hits by fitting gravity, drag, spin and the bounce to it.
+- For 58 of the 78 shots the ball itself was measured. The rest were partly out of the picture and join what was seen before and after.
+- Speeds are within about a tenth. The other player was out of the picture, so where he stands follows from the ball. Where the last ball of a rally came down was never in the picture.
+
+## The shot coach
+
+For every filmed ball he answered, the coach plays about ten possible shots, each 72 times with the scatter of his own filmed shots, and counts how often it goes in, how far the other player has to run and where it leaves him. The best one is set beside what he played: speed, angle, direction, depth, and why.
+
+It is advice from a model, for one against one. It knows how his shots scatter, not how he felt, and the other player in it is a typical club player.
 
 
 ## Filters
@@ -143,13 +159,13 @@ It is insight only, not medical advice. A card without data is left out rather t
 | `src/screens.js`, `src/tennis.js` | The screens |
 | `src/fill.js` | Setup > Tennis history |
 | `src/relive.js` | The play buttons |
-| `src/replay/` | The 3D replay, fetched only when a session is opened: `flight.js` the ball, `rally.js` the shots and rallies, `strokes.js` how each shot is played, `track.js` the footsteps, `court.js` and `place.js` the courts and what stands round them, `light.js` the sky and the lamps, `stage.js` the cameras, `main.js` the player's window |
+| `src/replay/` | The 3D replay, fetched only when a session is opened: `flight.js` the ball, `rally.js` the shots and rallies, `strokes.js` how each shot is played, `track.js` the footsteps, `court.js` and `place.js` the courts and what stands round them, `light.js` the sky and the lamps, `film.js` the rallies from the video, `coach.js` the shot coach, `stage.js` the cameras, `main.js` the player's window |
 | `src/filters.js`, `src/periods.js` | Filters, and the screens over a longer stretch |
 | `src/pickup.js` | The key, the private store and daily pickup |
 | `src/tables.js` | The two tables |
 | `src/app.js` | Start screen, loading, setup |
 | `api/`, `lib/` | The receiver, the private store and the key check, on Vercel |
 | `build.mjs` | Puts it all into one page |
-| `tools/` | The made-up athlete, the public tennis file, a local server, the player model |
+| `tools/` | The made-up athlete, the public tennis file, a local server, the player model, the coach's summary |
 
 Credits: [photos](public/photos/CREDITS.md), [player model and 3D](public/replay/CREDITS.md).
