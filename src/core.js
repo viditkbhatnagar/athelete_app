@@ -409,6 +409,28 @@ async function wipe() {
 let _D = null;
 const D = () => _D || (_D = derive(S.data, eff()));
 const W_READY = { hrv: 0.35, asleep: 0.3, rhr: 0.2, load: 0.15 };
+/* A recording left running: over four hours, with the heart near rest for most of it. Only the minutes with a raised heart rate
+   count, meaning 30% of the way from resting to maximum. Returns null for a normal session. */
+function trimmed(s, rest, max) {
+  if (s.s < 4 * 3600 || !s.hb || !/^(run|swim|tennis|lift)$/.test(groupOf(s.ty))) return null;
+  const line = Math.round(rest + (max - rest) * 0.3) - s.hb[0],
+    hb = s.hb.map((x, k) => (k && k - 1 < line ? 0 : x)),
+    active = sum(hb.slice(1));
+  if (!active || active > s.s * 0.6) return null;
+  const hr = Math.round(sum(hb.slice(1).map((x, k) => x * (hb[0] + k))) / active);
+  return { ...s, s: Math.round(active), hr, hb, kcal: null, left: s.s / 60, line: line + s.hb[0] };
+}
+/* the part of a left-running heart rate curve worth drawing: everything before the first 45 quiet minutes */
+function played(c, line) {
+  const quiet = 2700 / c.step;
+  let last = 0;
+  for (let i = 0; i < c.hr.length && i - last < quiet; i++) if (c.hr[i] >= line) last = i;
+  return { ...c, hr: c.hr.slice(0, last + 2), v: null, el: null };
+}
+const curveOf = (D, s) => {
+  const c = D.d.curve[s.id];
+  return c?.hr && s.left ? played(c, s.line) : c;
+};
 function derive(d, set) {
   const s0 = dn(d.start),
     n = dn(d.end) - s0 + 1,
@@ -471,6 +493,7 @@ function derive(d, set) {
   D.lim = D.hrMax ? [0.6, 0.7, 0.8, 0.9].map(f => Math.round(D.rest + (D.hrMax - D.rest) * f)) : null;
   const zoneOf = b => D.lim.reduce((z, l) => z + (b >= l ? 1 : 0), 0);
   D.ses = d.sessions
+    .map(s => (D.hrMax && trimmed(s, D.rest, D.hrMax)) || s)
     .map(s => {
       const o = { ...s, i: dn(s.d) - s0, g: groupOf(s.ty), nm: sportName(s.ty, s.in), min: s.s / 60 };
       if (D.lim && s.hb) {

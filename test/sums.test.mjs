@@ -26,3 +26,23 @@ test('tennis is its own sport, with a distance but no pace', () => {
   assert.equal(page.effort(D.byId.get('t')), null);
   assert.equal(page.effort(D.byId.get('r')), '6:00 /km');
 });
+
+test('a recording left running counts only its active minutes', () => {
+  const night = { ...tennis, s: 15 * 3600, hr: 76, kcal: 3399, hb: beats({ 60: 800, 90: 14, 130: 60, 150: 26 }) },
+    D = look(summary({ sessions: [night] }), { hrMax: 190, hrRest: 50 }), // raised means 92 bpm or more here
+    s = D.ses[0];
+  assert.equal(s.min, 86);
+  assert.equal(s.hr, Math.round((130 * 60 + 150 * 26) / 86));
+  assert.equal(s.left, 900);
+  assert.equal(s.kcal, null);
+  assert.equal(s.load, 60 * 1 + 26 * 3); // the hours on the sofa are not zone 1 training
+});
+test('long sessions that stay hard are left alone', () => {
+  const marathon = { ...run, s: 5 * 3600, hb: beats({ 85: 10, 150: 290 }) },
+    hike = { ...run, id: 'h', ty: 'Hiking', s: 6 * 3600, hb: beats({ 85: 300, 110: 60 }) },
+    D = look(summary({ sessions: [marathon, hike] }), { hrMax: 190, hrRest: 50 });
+  assert.deepEqual(
+    [...D.ses].map(s => s.min),
+    [300, 360],
+  );
+});

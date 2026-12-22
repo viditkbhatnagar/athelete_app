@@ -534,7 +534,7 @@ function curves3(c, s, D) {
         )
         .join('');
     } else
-      g += ticks(0, (n * c.step) / 60, Math.max(2, iw / 90), [5, 10, 15, 20, 30, 60])
+      g += ticks(0, (n * c.step) / 60, Math.max(2, iw / 90), [5, 10, 15, 20, 30, 60, 120, 240])
         .filter(t => t > 0)
         .map(t => `<text x="${l + ((t * 60) / (n * c.step)) * iw}" y="${H - 5}" text-anchor="middle">${int(t)} min</text>`)
         .join('');

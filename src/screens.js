@@ -318,7 +318,7 @@ const SCR = {
       );
     } else if (!S.sample && !S.set.skip) cs.push(setupCard());
     if (s) {
-      const c = D.d.curve[s.id],
+      const c = curveOf(D, s),
         b = h('button', 'btn q s', 'Open in analyzer');
       b.type = 'button';
       b.style.alignSelf = 'flex-start';
@@ -354,7 +354,7 @@ const SCR = {
                     s: [{ n: 'bpm', v: c.hr, fill: 1 }],
                     min: 20,
                     x: i => mmss(i * c.step),
-                    xt: W => ticks(0, s.min, 4, [5, 10, 15, 20, 30, 60]).map(m => [(m * 60) / c.step, m + ' min']),
+                    xt: W => ticks(0, s.min, 4, [5, 10, 15, 20, 30, 60, 120, 240]).map(m => [(m * 60) / c.step, m + ' min']),
                   })
                 : null,
             c ? b : null,
@@ -838,7 +838,7 @@ const SCR = {
         ok.at(-1);
     if (!s)
       return { say: ['Nothing to analyze yet.', ''], cs: [], none: 'Record a workout with your Apple Watch, then load a new export.' };
-    const c = C[s.id],
+    const c = curveOf(D, s),
       k = ok.indexOf(s),
       side = h(
         'div',
@@ -890,7 +890,8 @@ const SCR = {
     const facts = card({
       title: 'The session',
       m: s.g,
-      tag: s.nm,
+      tag: s.left ? 'Left running' : s.nm,
+      tone: s.left ? 'warn' : '',
       body: tiles([
         ['Time', hm(s.min)],
         ['Distance', s.km ? dist(s.km) : null],
@@ -905,7 +906,7 @@ const SCR = {
         ['Effort', s.ef ? `${s.ef} of 10` : null],
         ['Air', s.air != null ? s.air + ' °C' : null],
       ]),
-      src: WATCH,
+      src: s.left ? `Recorded for ${hm(s.left)}. Only the minutes with a raised heart rate are counted` : WATCH,
     });
     if (c.xy)
       cs.push(
@@ -1402,7 +1403,7 @@ const SCR = {
       top = done.sort((p, q) => q.s.load - p.s.load)[0],
       star = top?.s || ss.filter(s => D.d.curve[s.id]).sort((p, q) => q.load - p.load)[0];
     if (star) {
-      const c = D.d.curve[star.id],
+      const c = curveOf(D, star),
         b = h('button', 'btn q s', 'Open in analyzer');
       b.type = 'button';
       b.style.alignSelf = 'flex-start';
@@ -1434,7 +1435,7 @@ const SCR = {
                   min: 20,
                   s: [{ n: 'bpm', v: c.hr, fill: 1 }],
                   x: i => mmss(i * c.step),
-                  xt: W => ticks(0, star.min, 5, [5, 10, 15, 20, 30, 60]).map(m => [(m * 60) / c.step, m + ' min']),
+                  xt: W => ticks(0, star.min, 5, [5, 10, 15, 20, 30, 60, 120, 240]).map(m => [(m * 60) / c.step, m + ' min']),
                 })
               : null,
             c ? b : null,
@@ -1700,6 +1701,7 @@ const SCR = {
       apps = all.filter(s => s.kind === 'app'),
       t = nowDay(),
       cs = [],
+      left = D.ses.filter(s => s.left).length,
       ago = s => {
         const n = t - dn(s.last);
         return n < 1 ? 'today' : n === 1 ? 'yesterday' : n < 60 ? `${n} days ago` : dFull(dn(s.last));
@@ -1761,6 +1763,7 @@ const SCR = {
             ['Records read', int(d.counts.records)],
             ['Workouts', int(d.sessions.length)],
             ['Doubles removed', int(d.counts.doubles)],
+            ['Left running', left ? int(left) : null],
           ]),
           b,
         ],
@@ -1771,7 +1774,12 @@ const SCR = {
       card({
         span: 2,
         title: 'What an Apple Watch doesn’t record',
-        body: '<ul style="display:grid;gap:8px;padding-left:18px;list-style:disc" class="sub"><li>Sets, reps and weights. A strength log app is needed for a muscle map or one-rep max.</li><li>A readiness, stress or body battery score. Readiness here is this page’s own sum.</li><li>Food, unless another app writes it to Apple Health.</li></ul>',
+        body:
+          '<ul style="display:grid;gap:8px;padding-left:18px;list-style:disc" class="sub"><li>Sets, reps and weights. A strength log app is needed for a muscle map or one-rep max.</li><li>A readiness, stress or body battery score. Readiness here is this page’s own sum.</li><li>Food, unless another app writes it to Apple Health.</li>' +
+          (left
+            ? `<li>When you finished, if a recording is left on. ${left === 1 ? 'One session was' : left + ' sessions were'} left running for hours, so only the minutes with a raised heart rate are counted.</li>`
+            : '') +
+          '</ul>',
         src: 'Insight only, not medical advice. A card without data is left out',
       }),
     );
