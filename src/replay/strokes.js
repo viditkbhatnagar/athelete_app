@@ -131,7 +131,7 @@ STROKES.overhead = {
   feet: { first: 'r', r: [0.12, -0.3, -80], l: [-0.04, 0.2, -36], plant: [-0.62, -0.36], jump: [-0.13, 0.12, 0.06], land: 0.28 },
 };
 /* where the ball is when the strings meet it, in the same measure */
-export const SPOT = 0.42; // from the middle of the hand to the middle of the strings
+export const SPOT = 0.445; // from the middle of the hand to the middle of the strings
 export function contact(kind) {
   const k = STROKES[kind].keys.find(x => x.t === 0),
     n = Math.hypot(...k.rk);

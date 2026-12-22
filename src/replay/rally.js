@@ -2,7 +2,7 @@
 //
 // A player's own measure: x to his right, y up, z from the net back to him (his baseline is at 11.885). The other player's is turned round.
 import { at, COURT, shoot } from './flight.js';
-import { contact } from './strokes.js';
+import { choose, contact } from './takes.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 /* the same session always gives the same shots */
@@ -40,16 +40,17 @@ export const NAMES = {
   backvolley: 'Backhand volley',
   overhead: 'Overhead',
 };
-/* how a good club player's shots divide up, and how fast each kind goes (km/h); both can be changed */
+/* how a club player's shots divide up, and how fast each kind goes (km/h). Forehand and backhand are the averages of his filmed shots, the
+   others what goes with them. Both can be changed in the window */
 export const USUAL = {
   mix: { forehand: 47, backhand: 31, slice: 7, serve: 10, volley: 3, backvolley: 1.5, overhead: 0.5 },
-  kmh: { forehand: 100, backhand: 92, slice: 72, serve: 150, volley: 64, backvolley: 60, overhead: 118 },
+  kmh: { forehand: 79, backhand: 79, slice: 62, serve: 125, volley: 56, backvolley: 53, overhead: 100 },
 };
-const SPREAD = { forehand: 11, backhand: 10, slice: 7, serve: 9, volley: 7, backvolley: 7, overhead: 10 },
+const SPREAD = { forehand: 8, backhand: 7, slice: 5, serve: 8, volley: 6, backvolley: 6, overhead: 9 },
   SPIN = {
-    forehand: [2200, 320],
-    backhand: [1750, 280],
-    slice: [-1700, 250],
+    forehand: [1500, 260],
+    backhand: [1400, 240],
+    slice: [-1500, 250],
     serve: [1300, 250],
     volley: [-700, 200],
     backvolley: [-800, 200],
@@ -166,8 +167,8 @@ export function shotList(s, { mix = USUAL.mix, kmh = USUAL.kmh } = {}) {
 export const SIZE = 1.88; // the height the strokes were drawn at
 const turned = p => [-p[0], ...(p.length > 2 ? [p[1], -p[2]] : [-p[1]])];
 /* where he stands (on the ground under his hips) to meet a ball there, looking a little toward where he sends it */
-export function stand(kind, ball, head, height) {
-  const c = contact(kind),
+export function stand(kind, ball, head, height, take) {
+  const c = contact(kind, take),
     k = height / SIZE,
     s = Math.sin(head),
     o = Math.cos(head);
@@ -175,6 +176,13 @@ export function stand(kind, ball, head, height) {
   const x = c[0] * k,
     f = c[2] * k;
   return { x: ball[0] - (x * o - f * s), z: ball[2] + (x * s + f * o) };
+}
+/* how fast the ball goes, t seconds after it was hit */
+export function speedAt(f, t) {
+  const i = clamp(Math.round(t / f.dt), 1, f.path.length - 1),
+    a = f.path[i - 1],
+    b = f.path[i];
+  return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / f.dt;
 }
 /* when a flight gets to a distance behind the net on the far side */
 function arrives(f, z) {
@@ -201,8 +209,19 @@ export function play(list, index, { height = SIZE, left = false, other = 1.85 } 
     const flight = shoot(ball, to, kmh, rpm, { more: 1.3, ...o }),
       m = out(who),
       head = kind === 'serve' ? 0 : clamp(-Math.atan2(to[0] - ball[0], ball[2] - to[1]) * 0.8, -0.32, 0.32),
-      st = stand(kind, [ball[0] * m, ball[1], ball[2]], head * m, tall[who]);
-    return { who, kind, t, at: ball, to, flight, head, stand: { x: st.x * m, z: st.z }, kmh: flight.kmh, rpm };
+      before = hits.at(-1),
+      take =
+        o.take ??
+        choose(
+          kind,
+          (ball[1] * SIZE) / tall[who],
+          kmh,
+          before ? speedAt(before.flight, t - before.t) : 0,
+          seeded(`${list.seed}#${index}@${hits.length}`),
+          who === 'me',
+        ),
+      st = stand(kind, [ball[0] * m, ball[1], ball[2]], head * m, tall[who], take);
+    return { who, kind, t, at: ball, to, flight, head, take, stand: { x: st.x * m, z: st.z }, kmh: flight.kmh, rpm };
   };
   /* the best of several tries at a ball that the other player can meet with `kind` */
   const send = (who, kind, t, ball, wish, o = {}) => {
@@ -274,7 +293,7 @@ export function play(list, index, { height = SIZE, left = false, other = 1.85 } 
         heights: [0.8, 1.65],
         before: true,
       };
-    const reach = contact(kind)[0] * right * (kind === 'forehand' ? 1 : -1),
+    const reach = contact(kind, null, who === 'me')[0] * right * (kind === 'forehand' ? 1 : -1),
       wide = n => right * rnd.between(0, serve ? 1.1 : 2.3 - n * 0.09) + reach;
     if (serve)
       return {
@@ -282,14 +301,19 @@ export function play(list, index, { height = SIZE, left = false, other = 1.85 } 
         land: () => rnd.between(4.7, 6.15),
         kmh: () => serve.kmh,
         rpm: () => serve.rpm,
-        heights: [0.6, 1.5],
+        heights: [0.6, 1.3],
       };
     return {
-      meet: n => ({ kind, x: clamp(spot.x + wide(n), -4.6, 4.6), z: short ? rnd.between(8.4, 9.8) : rnd.between(12.5, 14) }),
-      land: () => (short ? rnd.between(4.4, 6.2) : rnd.between(7.2, 10.7)),
-      kmh: () => (short ? rnd.between(66, 78) : rnd.between(80, 104)),
-      rpm: () => (short ? rnd.between(800, 1800) : rnd.between(1300, 2500)),
-      heights: [0.55, 1.42],
+      /* he stands well back and meets many balls high, and his own come down around the service line: so it is in his filmed rallies */
+      meet: n => ({
+        kind,
+        x: clamp(spot.x + wide(n), -4.6, 4.6),
+        z: short ? rnd.between(8.4, 9.8) : who === 'me' ? rnd.between(12.2, 14.2) : rnd.between(11.4, 13.6),
+      }),
+      land: () => (short ? rnd.between(4.4, 6.2) : who === 'me' ? rnd.between(6.8, 10.5) : clamp(rnd.around(7, 1.4), 4.6, 10.4)),
+      kmh: () => (short ? rnd.between(62, 74) : rnd.between(70, 98)),
+      rpm: () => (short ? rnd.between(700, 1500) : rnd.between(900, 1900)),
+      heights: who === 'me' ? [0.62, 1.66] : [0.55, 1.25],
     };
   };
   /* the other player's own choice of stroke, and where a player waits next */
@@ -336,7 +360,7 @@ export function play(list, index, { height = SIZE, left = false, other = 1.85 } 
     }
     w.kmh = () => shot.kmh;
     w.rpm = () => shot.rpm;
-    const m = send('me', shot.kind, when, ball, w, last ? { more: 2.6, bounces: 2, wall: 18.1 } : {});
+    const m = send('me', shot.kind, when, ball, w, last ? { more: 2.6, bounces: 2, wall: 16.1 /* the fence */ } : {});
     hits.at(-1).shot = shot.n;
     return m;
   };
@@ -352,7 +376,7 @@ export function play(list, index, { height = SIZE, left = false, other = 1.85 } 
       box('opp', side);
       const second = rnd() < 0.3,
         w = wishFor('me', NET.has(first) ? 'forehand' : first, {
-          serve: { kmh: Math.round(rnd.around(second ? 112 : 142, 8)), rpm: second ? 2600 : 1300 },
+          serve: { kmh: Math.round(rnd.around(second ? 98 : 124, 7)), rpm: second ? 2600 : 1300 },
         });
       if (NET.has(first)) w.meet = () => ({ kind: first, x: ready.me.x, z: 12.4 });
       start = { ...ready };
@@ -379,7 +403,7 @@ export function play(list, index, { height = SIZE, left = false, other = 1.85 } 
       if (coming.kind === 'slice' && !NET.has(shot.kind)) {
         w.kmh = () => rnd.between(66, 80);
         w.rpm = () => rnd.between(-2000, -1300);
-        w.heights = [0.4, 1.42];
+        w.heights = [0.4, 1.25];
       }
       coming = send('opp', coming.kind, coming.t, coming.ball, w);
       continue;

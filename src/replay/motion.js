@@ -33,6 +33,7 @@ export function flat(k) {
     k.far,
     k.sl,
     k.lg,
+    k.lsl ?? 25,
   ];
 }
 export const read = r => ({
@@ -49,6 +50,7 @@ export const read = r => ({
   far: r[25],
   sl: r[26],
   lg: r[27],
+  lsl: r[28],
 });
 
 /* the racket's turn over time. A big turn between two keys is cut into small steps along the shortest way first,

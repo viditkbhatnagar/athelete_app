@@ -1,15 +1,20 @@
 // Where one player is at any moment of a rally: his path over the court, every footstep, and his pose. All of it is worked out once,
 // so any moment can be shown straight away, forward or back. Places are in his own measure; a left-hander is worked out as a mirror image.
+//
+// Around every hit he moves the way a real player did (takes.js); in between, his steps, his run and his waiting are worked out here.
 import { Quaternion } from 'three';
+import { about, torso, V } from './body.js';
 import { alone, Curve, flat, read } from './motion.js';
-import { seeded, SIZE } from './rally.js';
+import { seeded, SIZE, speedAt } from './rally.js';
 import { BOUNCES, contact, READY, RUN, SPOT, STROKES } from './strokes.js';
+import { needed } from './takes.js';
 
 const DT = 1 / 120,
   FAST = 4.3, // the quickest he covers ground between shots, in metres a second
   D = Math.PI / 180,
   clamp = (v, a, b) => Math.min(b, Math.max(a, v)),
   mix = (a, b, k) => a + (b - a) * k,
+  UP = V(0, 1, 0),
   soft = (a, b, x) => {
     const s = clamp((x - a) / (b - a), 0, 1);
     return s * s * (3 - 2 * s);
@@ -82,9 +87,6 @@ function headSpeed(kind) {
     return Math.hypot(...a.map((x, i) => x - b[i])) / 0.016;
   })());
 }
-/* the swing is quicker the harder the ball goes: the strings must move this fast to send a ball off at that speed */
-export const needed = (kmh, coming) => (kmh / 3.6 - 0.4 * coming) / 1.4;
-
 /* turns what the arms do round him, `by` degrees to the left */
 function carry(p, by) {
   if (!by) return;
@@ -113,12 +115,33 @@ export class Track {
           x: h.stand.x * m,
           z: h.stand.z,
           home: h.next && { x: h.next.x * m, z: h.next.z },
-        }))),
+        }))
+        .map(h => (h.take ? this.#join(h) : h))),
       from = { x: rally.start[who].x * m, z: rally.start[who].z };
     this.#path(mine, from, rally, who, end);
     this.#feet(mine, end, rally, who);
     this.#height();
     this.#poses(mine, seeded(`${rally.seed ?? ''}${rally.i ?? ''}${who}`));
+  }
+
+  /* a recorded stroke runs a little faster or slower, to suit how hard the ball is hit; `win`: from when to when he follows it */
+  #join(h) {
+    const coming = h.before ? speedAt(h.before.flight, h.t - h.before.t) : 0,
+      rate = clamp(needed(h.kmh, coming) / (h.take.peak * this.k), 0.82, 1.12);
+    /* on his way to the net he runs on through the ball instead of standing there to finish the swing */
+    const on = h.home && h.z - h.home.z > 1.5,
+      to = h.take.to / rate;
+    return { ...h, rate, win: { a: h.t + h.take.from / rate, b: h.t + (on ? Math.min(to, 0.36) : to) } };
+  }
+  /* a place in the recorded stroke, on the court */
+  #onto(h, x, z) {
+    const [rx, rz] = h.take.root,
+      [dx, dz] = offset((x - rx) * this.k, (rz - z) * this.k, h.yaw);
+    return [h.x + dx, h.z + dz];
+  }
+  /* how much he follows the recording at time t: comes in and goes out over `d` seconds */
+  #in(h, t, d = 0.15) {
+    return h.win && t > h.win.a && t < h.win.b ? soft(h.win.a, h.win.a + d, t) * (1 - soft(h.win.b - d, h.win.b, t)) : 0;
   }
 
   #path(mine, from, rally, who, end) {
@@ -135,11 +158,39 @@ export class Track {
           part = Math.min(1, (Math.max(0, t - a.t) * FAST * 0.78) / (far || 1));
         return [mix(a.x, x, part), mix(a.z, z, part)];
       };
+    const under = (h, t) => {
+      const r = h.take.row((t - h.t) * h.rate);
+      return this.#onto(h, r[0], r[2]);
+    };
     let wait = from;
-    if (mine[0]?.kind === 'serve') wait = { x: mine[0].x, z: mine[0].z + 0.12 * this.k };
+    if (mine[0]?.kind === 'serve') {
+      const [x, z] = mine[0].take ? under(mine[0], mine[0].win.a) : [mine[0].x, mine[0].z + 0.12 * this.k];
+      wait = { x, z };
+    }
     put(0, wait.x, wait.z);
     for (const h of mine) {
       const s = STROKES[h.kind];
+      if (h.take) {
+        const sent = h.kind === 'serve' ? null : h.before?.t;
+        if (sent != null) {
+          const early = nodes.length < 2 ? sent - 0.1 : Math.max(sent - 0.1, nodes.at(-1).t + 0.05),
+            [x, z] = toward(early, wait.x, wait.z);
+          if (early < h.win.a - 0.1) put(early, x, z);
+          if (sent + 0.16 < h.win.a - 0.06) put(sent + 0.16, x, z);
+        }
+        /* where he can't be in time he joins the recorded stroke a little later */
+        const a = nodes.at(-1);
+        for (; h.win.a < h.t - 0.3; h.win.a += 0.03) {
+          const [x, z] = under(h, h.win.a);
+          if (Math.hypot(x - a.x, z - a.z) <= FAST * 0.95 * (h.win.a - a.t)) break;
+        }
+        for (let t = h.win.a; t < h.win.b - 0.03; t += 0.05) put(t, ...under(h, t));
+        put(h.win.b, ...under(h, h.win.b));
+        const t = Math.max(heads.at(-1).t + 0.05, h.win.a - 0.35);
+        heads.push({ t, a: 0 }, { t: Math.max(t + 0.05, h.win.a - 0.02), a: h.yaw }, { t: h.win.b, a: h.yaw }, { t: h.win.b + 0.4, a: 0 });
+        if (h.home) wait = h.home;
+        continue;
+      }
       if (h.kind === 'serve') {
         put(h.t - 0.95, wait.x, wait.z);
         put(h.t, h.x, h.z);
@@ -203,6 +254,16 @@ export class Track {
     this.A = even(A, 6);
     /* evening it out must not move him off the spot where he meets the ball */
     for (const h of mine) {
+      if (h.take) {
+        for (let i = Math.max(0, Math.ceil(h.win.a / DT)); i < Math.min(this.n, h.win.b / DT); i++) {
+          const w = this.#in(h, i * DT, 0.1),
+            [x, z] = under(h, i * DT);
+          this.X[i] = mix(this.X[i], x, w);
+          this.Z[i] = mix(this.Z[i], z, w);
+          this.A[i] = mix(this.A[i], h.yaw, w);
+        }
+        continue;
+      }
       const c = Math.round(h.t / DT),
         ex = h.x - this.X[c],
         ez = h.z - this.Z[c],
@@ -218,11 +279,11 @@ export class Track {
     const V = (this.V = new Array(this.n)),
       T = new Array(this.n),
       W = (this.W = new Array(this.n).fill(0));
-    for (const h of mine)
-      for (let i = Math.max(0, Math.round((h.t - 0.75) / DT)); i < Math.min(this.n, Math.round((h.t + 0.6) / DT)); i++) {
-        const t = i * DT - h.t;
-        W[i] = Math.max(W[i], t < 0 ? soft(-0.75, -0.45, t) : 1 - soft(0.25, 0.6, t));
-      }
+    for (const h of mine) {
+      const [a, b, c, d] = h.win ? [h.win.a - 0.3, h.win.a, h.win.b, h.win.b + 0.3] : [h.t - 0.75, h.t - 0.45, h.t + 0.25, h.t + 0.6];
+      for (let i = Math.max(0, Math.round(a / DT)); i < Math.min(this.n, Math.round(d / DT)); i++)
+        W[i] = Math.max(W[i], soft(a, b, i * DT) * (1 - soft(c, d, i * DT)));
+    }
     for (let i = 0; i < this.n; i++) {
       const a = Math.max(0, i - 4),
         b = Math.min(this.n - 1, i + 4),
@@ -302,9 +363,20 @@ export class Track {
           step(g, t - Math.min(0.3, gap(v) * 1.4), t, home(g, Math.min(end, t + 0.09), 0.24), { run: v });
         }
       };
+    /* where his feet stood in a recorded stroke, and when */
+    const stood = (h, f) =>
+      h.take.plants[f]
+        .map(p => {
+          const [x, z] = this.#onto(h, p.x, p.z);
+          return { t0: h.t + p.a / h.rate, t1: h.t + p.b / h.rate, x, z, yaw: p.yaw + h.yaw };
+        })
+        .filter(p => p.t1 > h.win.a + 0.04);
     for (const f of ['r', 'l']) {
       const h = mine[0];
-      if (h?.kind === 'serve') {
+      if (h?.kind === 'serve' && h.take) {
+        const { x, z, yaw } = stood(h, f)[0];
+        plans[f].push({ t0: -1, t1: -0.5, x, z, yaw, heel: 0 });
+      } else if (h?.kind === 'serve') {
         const [x, z] = offset(STROKES.serve.feet[f][0] * k, STROKES.serve.feet[f][1] * k, 0);
         plans[f].push({ t0: -1, t1: -0.5, x: this.X[0] + x, z: this.Z[0] + z, yaw: STROKES.serve.feet[f][2] * D, heel: 0 });
       } else plans[f].push({ t0: -1, t1: -0.5, heel: 0.1, ...home(f, 0, 0.3) });
@@ -320,6 +392,37 @@ export class Track {
     for (const h of mine) {
       const S = STROKES[h.kind].feet,
         T = h.t;
+      if (h.take) {
+        const P = { r: stood(h, 'r'), l: stood(h, 'l') },
+          serve = h.kind === 'serve',
+          start = h.win.a,
+          sent = serve ? null : (h.before?.t ?? null),
+          first = f => P[f][0]?.t0 ?? 9,
+          one = first('r') <= first('l') ? 'r' : 'l',
+          two = other(one),
+          land = { [one]: Math.max(first(one), start - 0.05), [two]: Math.max(first(two), start - 0.01) };
+        if (land[two] < start) land[one] = start - 0.18;
+        /* from when each foot follows the recording: once it stands where it stood there, never while it slides over to it */
+        h.sets = { r: first('r'), l: first('l') };
+        if (sent != null) {
+          walk(after, sent - 0.14, other(down('r').t1 < down('l').t1 ? 'r' : 'l'));
+          split(sent, after);
+        }
+        if (!serve) walk(Math.max(free(), (sent ?? 0) + 0.1), land[one] - 0.16, two);
+        for (const f of [one, two])
+          P[f].forEach((p, i) => {
+            if (serve && !i) return;
+            const { x, z, yaw } = p;
+            step(f, i ? P[f][i - 1].t1 : land[f] - 0.26, i ? p.t0 : land[f], { x, z, yaw }, { heel: 0, set: 1 });
+          });
+        /* a foot that is still in the air when the recording ends comes down where he needs it next */
+        for (const f of [one, two]) {
+          const p = P[f].at(-1);
+          if (p && p.t1 < h.win.b - 0.04) step(f, p.t1, h.win.b + 0.1, home(f, Math.min(end, h.win.b + 0.2), 0.27), { hop: 0.05 });
+        }
+        after = Math.max(h.win.b, free());
+        continue;
+      }
       if (S.stay) {
         const [lx, lz] = offset(-0.08 * k, 0.05 * k, 0),
           [rx, rz] = offset(0.17 * k, 0.12 * k, 0),
@@ -378,10 +481,32 @@ export class Track {
     walk(after, end - 0.05, down('r').t1 < down('l').t1 ? 'l' : 'r');
     /* the back foot turns on its toes as he swings through */
     this.pivots = mine
-      .filter(h => !STROKES[h.kind].feet.stay && /^(fore|back)hand$/.test(h.kind))
+      .filter(h => !h.take && !STROKES[h.kind].feet.stay && /^(fore|back)hand$/.test(h.kind))
       .map(h => ({ t: h.t, f: STROKES[h.kind].feet.first }));
   }
   foot(f, t) {
+    const p = this.#step(f, t);
+    for (const h of this.mine) {
+      if (!h.win || t < h.win.a || t > h.win.b) continue;
+      const set = h.sets[f],
+        w = set > h.win.a + 0.02 ? soft(set, set + 0.05, t) * (1 - soft(h.win.b - 0.12, h.win.b, t)) : this.#in(h, t, 0.12);
+      if (!w) continue;
+      const k = h.take.at((t - h.t) * h.rate).feet[f],
+        [x, z] = this.#onto(h, k.x, k.z),
+        d = k.yaw + h.yaw - p.yaw,
+        y = k.y * this.k;
+      return {
+        x: mix(p.x, x, w),
+        z: mix(p.z, z, w),
+        y: mix(p.y, y, w),
+        yaw: p.yaw + (d - Math.round(d / 2 / Math.PI) * 2 * Math.PI) * w,
+        heel: mix(p.heel, k.heel, w),
+        air: mix(p.air, Math.min(1, y / 0.1), w),
+      };
+    }
+    return p;
+  }
+  #step(f, t) {
     const plan = this.plans[f];
     let i = plan.length - 1;
     while (i > 0 && plan[i].t0 > t) i--;
@@ -464,10 +589,42 @@ export class Track {
         if (keys.length && t < keys.at(-1).t + room) return;
         keys.push({ t, v });
       };
+    /* `w` of the way from a pose back to waiting. The hands go round the body with the chest, on one side of it, and never through it */
+    const round = (e, w, side) => {
+      const sign = [10, 11, 12, 13].reduce((a, i) => a + e[i] * ready[i], 0) < 0 ? -1 : 1,
+        v = e.map((x, i) => mix(x, ready[i] * (i > 9 && i < 14 ? sign : 1), w)),
+        polar = p => {
+          const a = Math.atan2(p[7], p[9]);
+          return [a * side < -Math.PI / 2 ? a + side * 2 * Math.PI : a, Math.hypot(p[7], p[9])];
+        },
+        [a, r] = polar(e),
+        [b, q] = polar(ready),
+        turn = mix(a, b, w),
+        far = Math.max(0.46, mix(r, q, w));
+      v[7] = far * Math.sin(turn);
+      v[9] = far * Math.cos(turn);
+      return v;
+    };
     this.swing = [];
     this.palm = mine[0]?.kind === 'serve' ? mine[0].t : null; // his hand is over the ball while he bounces it
     if (mine[0]?.kind !== 'serve') put(0, ready);
     for (const h of mine) {
+      if (h.take) {
+        const { a, b } = h.win,
+          key = (t, room = 0.02) => put(t, flat(h.take.pose((t - h.t) * h.rate)), room),
+          side = /^back/.test(h.kind) ? -1 : 1; // where the racket goes back: to his right, or across to his left
+        if (h.kind === 'serve') {
+          for (const k of STROKES.serve.keys) if (h.t + k.t < a - 0.2) put(h.t + k.t, flat(k), 0.008);
+        } else {
+          put(a - 0.42, ready);
+          for (const w of [0.67, 0.33]) put(a - 0.42 * w, round(flat(h.take.pose((a - h.t) * h.rate)), w, side));
+        }
+        for (const d of [0, 0.05, 0.1, 0.15, 0.2]) key(a + d);
+        for (const d of [0.2, 0.15, 0.1, 0.05, 0]) key(b - d);
+        for (const w of [0.33, 0.67]) put(b + 0.42 * w, round(flat(h.take.pose((b - h.t) * h.rate)), w, -side));
+        put(b + 0.42, ready);
+        continue;
+      }
       const s = STROKES[h.kind],
         c = contact(h.kind),
         up = h.ball[1] / k - c[1],
@@ -532,7 +689,7 @@ export class Track {
   }
 
   /* everything about him at one moment, in his own measure */
-  state(t) {
+  state(t, exact = true) {
     const q = this.root(t),
       k = this.k,
       r = this.foot('r', t),
@@ -544,7 +701,7 @@ export class Track {
       rest = 1 - Math.min(1, q.v + q.w),
       free = 1 - q.w,
       extra = (q.turn / D) * 0.5; // how much further his chest is turned because of the way he runs
-    p.hip = [p.hip[0] + (q.turn / D) * 0.9 - beat * 5 * pace, p.hip[1] + 3 * pace * free, p.hip[2] - beat * 2.5 * pace];
+    p.hip = [p.hip[0] + (q.turn / D) * 0.9 - beat * 5 * pace * free, p.hip[1] + 3 * pace * free, p.hip[2] - beat * 2.5 * pace * free];
     p.chest = [p.chest[0] + extra + beat * 6 * pace * free, p.chest[1] + 5 * pace * free, p.chest[2]];
     /* arms and racket turn with the chest */
     carry(p, extra);
@@ -554,7 +711,7 @@ export class Track {
       run.left[2] += beat * 0.16;
       carry(run, p.chest[0]);
       for (const k of ['hand', 'left', 'er', 'el']) p[k] = p[k].map((x, i) => mix(x, run[k][i], go));
-      for (const k of ['h', 'grip', 'on', 'far', 'sl', 'lg']) p[k] = mix(p[k], run[k], go);
+      for (const k of ['h', 'grip', 'on', 'far', 'sl', 'lg', 'lsl']) p[k] = mix(p[k], run[k], go);
       p.q.slerp(run.q, go);
     }
     p.hand[1] += 0.006 * Math.sin(t * 2.1) * rest;
@@ -565,41 +722,89 @@ export class Track {
       over = 0.018 * Math.sin(t * 3.1) * wait;
     p.hip[2] += 1.6 * Math.sin(t * 3.1) * wait;
     q.x += over * k * Math.cos(q.yaw);
-    const high = Math.min(p.h * k + spring * k, this.#look(this.cap, t)) + this.#look(this.lift, t) + 0.012 * Math.abs(beat) * pace * k,
+    const high =
+        Math.min(p.h * k + spring * k, this.#look(this.cap, t)) + this.#look(this.lift, t) + 0.012 * Math.abs(beat) * pace * free * k,
       since = this.palm == null ? 9 : t - this.palm,
       down =
         since > 0
           ? 0
-          : soft(BOUNCES[0][0] - 0.8, BOUNCES[0][0] - 0.3, since) * (1 - soft(BOUNCES[1][1] + 0.05, BOUNCES[1][1] + 0.4, since));
+          : soft(BOUNCES[0][0] - 0.8, BOUNCES[0][0] - 0.3, since) * (1 - soft(BOUNCES[1][1] + 0.05, BOUNCES[1][1] + 0.4, since)),
+      turn = about(UP, q.yaw),
+      way = a => V(a[0], a[1], -a[2]).applyQuaternion(turn),
+      put = a =>
+        way(a)
+          .multiplyScalar(k)
+          .add(V(q.x, 0, q.z)),
+      body = a => torso(a[0] * D + q.yaw, a[1] * D, a[2] * D),
+      s = {
+        ...q,
+        k,
+        down,
+        feet: { r, l },
+        pelvis: V(q.x, high, q.z),
+        hips: body(p.hip),
+        chest: body(p.chest),
+        hand: put(p.hand),
+        rq: turn.clone().multiply(p.q),
+        left: put(p.left),
+        er: way(p.er),
+        el: way(p.el),
+        sh: { w: 0, r: [0, 0], l: [0, 0] },
+        knee: { w: 0, r: V(0, 0, 1), l: V(0, 0, 1) },
+      };
+    for (const x of ['grip', 'sl', 'on', 'far', 'lg', 'lsl']) s[x] = p[x];
+    for (const h of this.mine) this.#follow(s, h, t);
     /* the strings are where the ball is when they meet, to the millimetre */
-    let fix = [0, 0, 0];
-    for (const h of this.mine)
-      if (Math.abs(t - h.t) < 0.3) {
-        const w = Math.exp(-(((t - h.t) / 0.09) ** 2)),
-          e = this.#miss(h);
-        fix = fix.map((x, i) => x + e[i] * w);
-      }
-    return { ...q, y: high, pose: p, feet: { r, l }, fix, k, down };
+    if (exact)
+      for (const h of this.mine) if (Math.abs(t - h.t) < 0.3) s.hand.addScaledVector(this.#miss(h), Math.exp(-(((t - h.t) / 0.09) ** 2)));
+    s.y = s.pelvis.y;
+    return s;
+  }
+  /* takes him over to the recorded stroke */
+  #follow(s, h, t) {
+    const w = this.#in(h, t);
+    if (!w) return;
+    const a = h.take.at((t - h.t) * h.rate),
+      turn = about(UP, h.yaw),
+      onto = v => {
+        const [x, z] = this.#onto(h, v.x, v.z);
+        return V(x, v.y * this.k, z);
+      },
+      way = v => v.applyQuaternion(turn),
+      /* a ball that comes lower or higher than the recorded one: he bends his knees and his back, and the arm does the rest */
+      off = h.ball[1] - h.take.hit[1] * this.k,
+      e = Math.exp(-(((t - h.t) / (t < h.t ? 0.3 : 0.22)) ** 2)),
+      sink = (off < 0 ? Math.max(-0.16, off * 0.5) : Math.min(0.05, off * 0.2)) * e;
+    for (const [k, v, y] of [
+      ['pelvis', a.p, sink],
+      ['hand', a.hand, off * e],
+      ['left', a.left, mix(sink, off * e, a.on)],
+    ]) {
+      const at = onto(v);
+      at.y += y;
+      s[k].lerp(at, w);
+    }
+    if (off < 0) a.chest.multiply(about(V(1, 0, 0), -off * 0.55 * e));
+    for (const [k, v] of [
+      ['hips', a.hips],
+      ['chest', a.chest],
+      ['rq', a.rq],
+    ])
+      s[k].slerp(turn.clone().multiply(v), w);
+    s.er.lerp(way(a.er), w).normalize();
+    s.el.lerp(way(a.el), w).normalize();
+    s.sh = { w, r: a.sh.r, l: a.sh.l };
+    s.knee = { w, r: way(a.knee.r), l: way(a.knee.l) };
+    for (const k of ['on', 'far']) s[k] = mix(s[k], a[k], w);
+    for (const k of ['grip', 'sl', 'lg', 'lsl']) s[k] = mix(s[k], h.take[k], w);
   }
   /* how far the strings would be from the ball */
   #miss(h) {
     return (h.miss ??= (() => {
-      const p = read(this.curve.at(h.t)),
-        q = p.q,
-        a = [
-          p.hand[0] + SPOT * 2 * (q.x * q.y - q.w * q.z),
-          p.hand[1] + SPOT * (1 - 2 * (q.x * q.x + q.z * q.z)),
-          p.hand[2] - SPOT * 2 * (q.y * q.z + q.w * q.x),
-        ].map(x => x * this.k),
-        g = this.root(h.t),
-        [x, z] = offset(a[0], a[2], g.yaw);
-      return [h.ball[0] - g.x - x, h.ball[1] - a[1], h.ball[2] - g.z - z];
+      const s = this.state(h.t, false);
+      return V(...h.ball)
+        .sub(s.hand)
+        .sub(V(0, SPOT, 0).applyQuaternion(s.rq));
     })());
   }
-}
-function speedAt(f, t) {
-  const i = clamp(Math.round(t / f.dt), 1, f.path.length - 1),
-    a = f.path[i - 1],
-    b = f.path[i];
-  return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / f.dt;
 }
