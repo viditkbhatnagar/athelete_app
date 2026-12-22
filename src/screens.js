@@ -174,11 +174,12 @@ const zoneRows = (D, z, t) => {
     '</div>'
   );
 };
-function sesRow(s, D, btn = true) {
+function sesRow(s, D, btn = !!D.d.curve[s.id]) {
+  // only sessions that keep their curves open in the analyzer
   const e = h(
     btn ? 'button' : 'div',
     `ses m-${s.g}`,
-    `<span class="av">${ic(s.g)}</span><span class="n">${esc(s.nm)}</span><span class="r">${travels(s) ? dist(s.km) : hm(s.min)}</span><span class="d">${D.day(s.i)}, ${clock(s.at)}</span><span class="r d">${travels(s) ? hm(s.min) : s.hr ? s.hr + ' bpm' : ''}</span>`,
+    `<span class="av">${ic(s.g)}</span><span class="n">${esc(s.nm)}</span><span class="r">${travels(s) ? dist(s.km) : hm(s.min)}</span><span class="d">${D.day(s.i)}, ${clock(s.at)}</span><span class="r d">${travels(s) ? hm(s.min) : [s.shots && int(s.shots) + ' shots', s.hr && s.hr + ' bpm'].filter(Boolean).join(', ')}</span>`,
   );
   if (btn) {
     e.type = 'button';
@@ -336,11 +337,13 @@ const SCR = {
           big: travels(s) ? num(s.km * U().k, s.km > 20 ? 'one' : 'two', U().n) : num(s.min, 'hm'),
           sub: `${s.nm}, ${dDay(D.s0 + s.i)} at ${clock(s.at)}`,
           src:
-            (D.d.sources[0]?.kind === 'watch' ? WATCH : 'Apple Health') + (c?.xy ? '. Route shown without its first and last 500 m' : ''),
+            (s.sv ? 'SwingVision' : D.d.sources[0]?.kind === 'watch' ? WATCH : 'Apple Health') +
+            (c?.xy ? '. Route shown without its first and last 500 m' : ''),
           body: [
             tiles([
               travels(s) ? ['Time', hm(s.min)] : ['Distance', s.km ? dist(s.km) : null],
               [s.g === 'bike' ? 'Speed' : 'Pace', effort(s)],
+              ['Shots', s.shots ? int(s.shots) : null],
               ['Average heart rate', s.hr],
               ['Active energy', s.kcal ? int(s.kcal) + ' kcal' : null],
               ['Climb', s.up ? s.up + ' m' : null],
@@ -896,6 +899,8 @@ const SCR = {
         ['Time', hm(s.min)],
         ['Distance', s.km ? dist(s.km) : null],
         [s.g === 'bike' ? 'Speed' : 'Pace', effort(s)],
+        ['Shots', s.shots ? int(s.shots) : null],
+        ['Shots an hour', perHour(s)],
         ['Average', s.hr ? s.hr + ' bpm' : null],
         ['Peak', s.mx ? s.mx + ' bpm' : null],
         ['Climb', s.up ? s.up + ' m' : null],

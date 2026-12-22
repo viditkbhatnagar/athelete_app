@@ -321,6 +321,29 @@ function importFile(file, routes = []) {
   };
   worker.postMessage({ file, routes });
 }
+/* shot counts are pasted in, because SwingVision's free plan has no export */
+function askSwing() {
+  loadBox(
+    `<h2 style="font-size:20px;font-weight:600">Shot counts from SwingVision</h2><ol class="steps"><li><span>On a computer, log in at <a href="https://swing.vision" target="_blank" rel="noopener">swing.vision</a>, click your picture and choose <b>Profile</b>.</span></li><li><span>Scroll down until no more sessions load. For an update, the first page is enough.</span></li><li><span>Select the whole page, copy it, and paste it here.</span></li></ol><label class="fld">Your copied page<textarea id="swing" rows="5" style="padding:10px 11px;border-radius:12px;border:1px solid var(--hair);background:var(--track);color:var(--ink)"></textarea></label><p class="fine" id="swmsg" aria-live="polite">Only the date, length, shots, distance, energy and heart rate are kept.</p><div class="do"><button type="button" class="btn" data-do="swing-add">Add shots</button><button type="button" class="btn q" data-do="cancel">Close</button></div>`,
+  );
+}
+function addSwing() {
+  const fresh = readSwing($('#swing').value),
+    old = S.swing?.rows || [],
+    say = $('#swmsg');
+  if (!fresh.length) {
+    say.className = 'err';
+    say.textContent = 'No sessions in that text. Copy the page that lists your sessions, from the top of My Sessions down.';
+    return;
+  }
+  const rows = mergeSwing(old, fresh);
+  setSwing(rows);
+  if (S.set.sync) cloud.save('swing', packed());
+  say.className = 'fine';
+  say.textContent = `${plural(fresh.length, 'session')} read, ${rows.length - old.length || 'none'} of them new.`;
+  $('#swing').value = '';
+  if (S.data && !S.sample) redo();
+}
 async function share() {
   try {
     await pushSummary();
@@ -504,7 +527,7 @@ setup.addEventListener('input', e => {
 async function unshare() {
   try {
     const m = (await cloud.doc('summary').get()).data();
-    for (const n of ['summary', 'brief', 'hist', ...seq(m?.parts || 0, i => `part-${m.gen}-${i}`)]) await cloud.doc(n).delete();
+    for (const n of ['summary', 'brief', 'hist', 'swing', ...seq(m?.parts || 0, i => `part-${m.gen}-${i}`)]) await cloud.doc(n).delete();
   } catch (e) {
     /* the switch stays off; the next change tries again */
   }
@@ -616,7 +639,9 @@ document.addEventListener('click', async e => {
         '',
       )}<li><button type="button" data-do="load">${ic('update')}Load an export</button></li><li><button type="button" data-do="setup">${ic('setup')}Setup</button></li></ul>`;
     $('#menu').showModal();
-  } else if (k === 'wipe') {
+  } else if (k === 'swing') askSwing();
+  else if (k === 'swing-add') addSwing();
+  else if (k === 'wipe') {
     if (b.dataset.sure) {
       b.disabled = true;
       try {
@@ -641,11 +666,14 @@ $('#menu').addEventListener('click', e => {
 /* ===== start up ===== */
 let booted;
 (async () => {
-  const [set, data, tk, hist, photo] = await Promise.all(['settings', 'data', 'ticks', 'hist', 'photo'].map(k => disk.get(k)));
+  const [set, data, tk, hist, photo, swing] = await Promise.all(
+    ['settings', 'data', 'ticks', 'hist', 'photo', 'swing'].map(k => disk.get(k)),
+  );
   if (set) S.set = { ...BLANK, ...set };
   if (data) S.data = data;
   S.ticks = tk || {};
   S.hist = hist || [];
+  S.swing = swing || null;
   if (photo) ownPhoto = URL.createObjectURL(photo);
   const hot = window.claude?.hot?.data;
   if (hot?.sess) S.sess = hot.sess;
@@ -681,6 +709,17 @@ let booted;
     );
     setTimeout(ok, 8000);
   });
+  cloud.doc('swing').onSnapshot(
+    sn => {
+      const r = sn.data(),
+        have = S.swing?.at || 0;
+      if (r && r.at > have) {
+        setSwing(JSON.parse(r.s), r.at);
+        if (S.data && !S.sample && !load.open) redo();
+      } else if (!sn.metadata.fromCache && S.set.sync && have > (r?.at || 0)) cloud.save('swing', packed());
+    },
+    () => {},
+  );
   const mk = isoOf(nowDay()).slice(0, 7);
   cloud.doc('ticks-' + mk).onSnapshot(
     sn => {

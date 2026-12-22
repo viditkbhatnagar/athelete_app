@@ -5,7 +5,7 @@ const at = path => new URL(path, import.meta.url);
 const read = name => readFileSync(at(`src/${name}`), 'utf8').trimEnd();
 
 const reader = read('reader.js');
-const app = ['core.js', 'charts.js', 'screens.js', 'app.js'].map(read).join('\n\n');
+const app = ['core.js', 'charts.js', 'screens.js', 'tennis.js', 'app.js'].map(read).join('\n\n');
 for (const [name, code] of Object.entries({ reader, app })) {
   if (/<\/script|<!--/i.test(code)) throw new Error(`${name}: this text would close the page's script tag early`);
 }

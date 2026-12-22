@@ -231,6 +231,7 @@ const S = {
   own: null,
   ticks: {},
   hist: [],
+  swing: null,
   tab: 'today',
   sess: null,
   month: null,
@@ -372,7 +373,15 @@ async function pushSummary() {
   await cloud.put('summary', { at: S.data.at, gen, parts: n, pulled: S.data.pulled, end: S.data.end });
   await cloud.put('brief', { at: Date.now(), text: brief(D()) });
   await cloud.put('hist', { list: S.hist });
+  if (S.swing) await cloud.put('swing', packed());
   if (was?.gen) for (let i = 0; i < was.parts; i++) await cloud.doc(`part-${was.gen}-${i}`).delete();
+}
+/* shot counts copied from SwingVision: one text field, since a stored document can't hold a list of lists */
+const packed = () => ({ at: S.swing.at, s: JSON.stringify(S.swing.rows) });
+function setSwing(rows, at = Date.now()) {
+  S.swing = { at, rows };
+  _D = null;
+  disk.set('swing', S.swing);
 }
 async function pullSummary() {
   const m = (await cloud.doc('summary').get()).data();
@@ -395,19 +404,21 @@ async function pullSummary() {
 async function wipe() {
   await disk.del('data');
   await disk.del('hist');
+  await disk.del('swing');
   S.data = null;
+  S.swing = null;
   S.hist = [];
   _D = null;
   if (cloud.state === 'on') {
     const m = (await cloud.doc('summary').get()).data();
-    for (const n of ['summary', 'brief', 'hist', ...Array.from({ length: m?.parts || 0 }, (_, i) => `part-${m.gen}-${i}`)])
+    for (const n of ['summary', 'brief', 'hist', 'swing', ...Array.from({ length: m?.parts || 0 }, (_, i) => `part-${m.gen}-${i}`)])
       await cloud.doc(n).delete();
   }
 }
 
 /* ===== the sums ===== */
 let _D = null;
-const D = () => _D || (_D = derive(S.data, eff()));
+const D = () => _D || (_D = derive(S.data, eff(), S.sample ? S.data.swing : S.swing?.rows));
 const W_READY = { hrv: 0.35, asleep: 0.3, rhr: 0.2, load: 0.15 };
 /* A recording left running: over four hours, with the heart near rest for most of it. Only the minutes with a raised heart rate
    count, meaning 30% of the way from resting to maximum. Returns null for a normal session. */
@@ -431,7 +442,7 @@ const curveOf = (D, s) => {
   const c = D.d.curve[s.id];
   return c?.hr && s.left ? played(c, s.line) : c;
 };
-function derive(d, set) {
+function derive(d, set, swing = []) {
   const s0 = dn(d.start),
     n = dn(d.end) - s0 + 1,
     L = n - 1,
@@ -492,10 +503,11 @@ function derive(d, set) {
   D.rest = +set.hrRest || D.mean('rhr', L - 29, L)?.m || 60;
   D.lim = D.hrMax ? [0.6, 0.7, 0.8, 0.9].map(f => Math.round(D.rest + (D.hrMax - D.rest) * f)) : null;
   const zoneOf = b => D.lim.reduce((z, l) => z + (b >= l ? 1 : 0), 0);
-  D.ses = d.sessions
+  const sv = joinSwing(d.sessions, swing);
+  D.ses = [...d.sessions, ...sv.only]
     .map(s => (D.hrMax && trimmed(s, D.rest, D.hrMax)) || s)
     .map(s => {
-      const o = { ...s, i: dn(s.d) - s0, g: groupOf(s.ty), nm: sportName(s.ty, s.in), min: s.s / 60 };
+      const o = { shots: sv.shots.get(s.id) ?? null, ...s, i: dn(s.d) - s0, g: groupOf(s.ty), nm: sportName(s.ty, s.in), min: s.s / 60 };
       if (D.lim && s.hb) {
         o.z = [0, 0, 0, 0, 0];
         for (let k = 1; k < s.hb.length; k++) o.z[zoneOf(s.hb[0] + k - 1)] += s.hb[k];
@@ -503,7 +515,8 @@ function derive(d, set) {
       o.load = o.z && sum(o.z) > 60 ? sum(o.z.map((x, k) => (x / 60) * (k + 1))) : o.min * (s.hr && D.lim ? zoneOf(s.hr) + 1 : 1);
       return o;
     })
-    .filter(s => s.i >= 0 && s.i <= L);
+    .filter(s => s.i >= 0 && s.i <= L)
+    .sort((a, b) => a.i - b.i || a.at - b.at);
   D.byId = new Map(D.ses.map(s => [s.id, s]));
   D.mins = new Array(n).fill(0);
   D.load = new Array(n).fill(0);
@@ -704,10 +717,16 @@ function brief(D) {
       }).join(', ') +
       ' (last one is the current week).',
   );
+  const court = D.ses.filter(s => s.g === 'tennis' && s.i > L - 365),
+    counted = court.filter(s => s.shots);
+  if (court.length)
+    o.push(
+      `Tennis in the past year: ${court.length} sessions, ${hm(sum(court.map(s => s.min)))}${counted.length ? `, ${int(sum(counted.map(s => s.shots)))} shots counted by SwingVision in ${counted.length} of them` : ''}.`,
+    );
   o.push('Latest sessions:');
   for (const s of D.ses.slice(-14))
     o.push(
-      `- ${D.day(s.i)}: ${s.nm}, ${hm(s.min)}${s.km ? `, ${dist(s.km)}` : ''}${travels(s) ? `, ${effort(s)}` : ''}${s.hr ? `, average heart rate ${s.hr}, peak ${s.mx}` : ''}${s.ef ? `, effort ${s.ef}/10` : ''}`,
+      `- ${D.day(s.i)}: ${s.nm}, ${hm(s.min)}${s.km ? `, ${dist(s.km)}` : ''}${travels(s) ? `, ${effort(s)}` : ''}${s.hr ? `, average heart rate ${s.hr}, peak ${s.mx}` : ''}${s.shots ? `, ${s.shots} shots` : ''}${s.ef ? `, effort ${s.ef}/10` : ''}`,
     );
   for (const [k, n] of [
     [1, '1 km'],
