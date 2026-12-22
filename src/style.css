@@ -503,6 +503,7 @@ h1 em {
   align-items: center;
 }
 .btn {
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1563,6 +1564,20 @@ dialog::backdrop {
   border-bottom: 1px solid var(--hair);
   display: grid;
   gap: 14px;
+  scroll-margin-top: 66px;
+}
+.sec details {
+  display: grid;
+  gap: 14px;
+}
+.sec summary {
+  font-size: 14px;
+  color: var(--ink2);
+  cursor: pointer;
+  margin-bottom: 12px;
+}
+.sec details .do {
+  margin-top: 14px;
 }
 .sec h3 {
   font:

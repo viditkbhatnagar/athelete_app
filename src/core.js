@@ -206,6 +206,7 @@ const BLANK = {
   sync: null,
   wiped: 0,
   fill: null, // {from, to, lo, hi, skip}: days whose tennis recordings are gone
+  open: true, // tennis that arrives by itself also goes on the public page
   skip: false,
 };
 /* shown only beside the made-up sample athlete */
@@ -236,6 +237,7 @@ const S = {
   ticks: {},
   hist: [],
   swing: null,
+  live: null, // what arrived since the export, on a site with its own store
   tab: 'today',
   sess: null,
   month: null,
@@ -308,16 +310,25 @@ const mem = {},
       return this.run('readwrite', s => s.delete(k));
     },
   };
-/* ===== saved in the person's own private corner of this page's storage: data/users/<their id>/… ===== */
+/* ===== saved in the person's own private corner of this page's storage: data/users/<their id>/… =====
+   On a site of its own, the same documents live in that site's private store instead; see pickup.js. */
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const cloud = {
   db: null,
   uid: null,
+  own: false,
   state: 'wait',
   q: {},
   async boot() {
     try {
-      if (!window.claude?.use) throw 0;
+      if (!window.claude?.use) {
+        this.db = await openOwn();
+        if (!this.db) throw 0;
+        this.uid = 'me';
+        this.own = S.set.sync = true;
+        this.state = 'on';
+        return true;
+      }
       const [db, user] = await Promise.race([Promise.all([claude.use('db'), claude.use('user')]), wait(12000).then(() => [])]);
       const id = db && user && (await user.id());
       if (!id) throw 0;
@@ -355,7 +366,7 @@ const cloud = {
         try {
           await this.put(n, x);
         } catch (e) {
-          S.cloudNote = 'Your last change is saved on this device but did not reach your Claude account.';
+          S.cloudNote = `Your last change is saved on this device but did not reach your ${this.own ? 'private store' : 'Claude account'}.`;
         }
       }
       q.busy = null;
@@ -367,14 +378,15 @@ function keep() {
   disk.set('settings', S.set);
   cloud.save('settings', S.set);
 }
-const PART = 150000;
+const PART = () => (cloud.own ? 3e6 : 150000); // the most text one document can hold
 async function pushSummary() {
   if (cloud.state !== 'on' || !mine()) return;
   const t = JSON.stringify(S.data),
     gen = Date.now().toString(36),
-    n = Math.ceil(t.length / PART),
+    size = PART(),
+    n = Math.ceil(t.length / size),
     was = (await cloud.doc('summary').get()).data();
-  for (let i = 0; i < n; i++) await cloud.put(`part-${gen}-${i}`, { s: t.slice(i * PART, (i + 1) * PART) });
+  for (let i = 0; i < n; i++) await cloud.put(`part-${gen}-${i}`, { s: t.slice(i * size, (i + 1) * size) });
   await cloud.put('summary', { at: S.data.at, gen, parts: n, pulled: S.data.pulled, end: S.data.end });
   await cloud.put('brief', { at: Date.now(), text: brief(D()) });
   await cloud.put('hist', { list: S.hist });
@@ -408,9 +420,10 @@ async function pullSummary() {
 }
 /* deleting clears this device and the account; the note left in the settings tells every other device to clear its copy too */
 async function forget() {
-  for (const k of ['data', 'hist', 'swing']) await disk.del(k);
+  for (const k of ['data', 'hist', 'swing', 'live']) await disk.del(k);
   S.data = null;
   S.swing = null;
+  S.live = null;
   S.hist = [];
   _D = null;
 }
@@ -418,7 +431,14 @@ async function wipe() {
   await forget();
   if (cloud.state === 'on') {
     const m = (await cloud.doc('summary').get()).data();
-    for (const n of ['summary', 'brief', 'hist', 'swing', ...Array.from({ length: m?.parts || 0 }, (_, i) => `part-${m.gen}-${i}`)])
+    for (const n of [
+      'summary',
+      'brief',
+      'hist',
+      'swing',
+      ...(cloud.own ? LIVE : []),
+      ...Array.from({ length: m?.parts || 0 }, (_, i) => `part-${m.gen}-${i}`),
+    ])
       await cloud.doc(n).delete();
   }
 }
@@ -427,7 +447,9 @@ async function wipe() {
 let _D = null;
 const D = () =>
   _D ||
-  (_D = derive(S.data, eff(), S.sample ? S.data.swing : S.pub ? [] : S.swing?.rows, S.sample ? null : S.pub ? S.pub.fill : S.set.fill));
+  (_D = mine()
+    ? derive(withLive(S.data, liveOf()), S.set, S.swing?.rows, S.set.fill)
+    : derive(S.data, eff(), S.sample ? S.data.swing : [], S.pub?.fill));
 const W_READY = { hrv: 0.35, asleep: 0.3, rhr: 0.2, load: 0.15 };
 /* A recording left running: over four hours, with the heart near rest for most of it. Only the minutes with a raised heart rate
    count, meaning 30% of the way from resting to maximum. Returns null for a normal session. */

@@ -1,7 +1,7 @@
 /* ===== which screens can this data fill? ===== */
 const can = id => {
-  const d = S.data;
-  if (!d) return false;
+  if (!S.data) return false;
+  const d = D().d;
   const has = (...k) => k.some(x => d.col[x]);
   return id === 'food'
     ? has('protein', 'kcal')
@@ -78,13 +78,13 @@ function render(anim = true) {
       none: 'Something in this export surprised the page. The other screens still work. Tell Claude this message: ' + (e.message || e),
     };
   }
-  const old = nowDay() - dn(S.data.end),
-    at = new Date(S.data.pulled),
+  const old = nowDay() - dn(d.d.end),
+    at = new Date(d.d.pulled),
     cs = (r.cs || []).filter(Boolean);
   document.body.classList.toggle('quiet', !anim);
   main.className = '';
   main.innerHTML = `<div class="banner" aria-hidden="true"></div>${S.sample ? '<div class="note"><span class="pill warn">Sample data, not yours</span><span class="long">A made-up athlete, so you can look around.</span><button type="button" class="btn s" data-do="own">Load my own data</button></div>' : S.pub ? `<div class="note"><span class="pill">${esc(S.pub.name)}’s tennis</span><span class="long">From Apple Watch and SwingVision, updated ${dFull(dn(S.data.end))}.</span><button type="button" class="btn q s" data-do="own">Load my own data</button></div>` : S.cloudNote ? `<div class="note"><span class="pill warn">Not synced</span><span>${esc(S.cloudNote)}</span></div>` : ''}
-   <div class="top"><div class="say"><p class="when"><span>${dFull(nowDay())}</span>${S.sample || S.pub ? '' : old > 2 ? `<span class="pill warn">Data is ${old} days old</span><button type="button" class="btn q s" data-do="load">Update</button>` : `<span class="pill">Data from ${dShort(dn(S.data.end))}, ${pad(at.getHours())}:${pad(at.getMinutes())}</span>`}</p><h1 tabindex="-1">${esc(r.say[0])} <em>${esc(r.say[1] || '')}</em></h1><p class="facts">${(
+   <div class="top"><div class="say"><p class="when"><span>${dFull(nowDay())}</span>${S.sample || S.pub ? '' : old > 2 ? `<span class="pill warn">Data is ${old} days old</span><button type="button" class="btn q s" data-do="${d.d.live ? 'pickup' : 'load'}">${d.d.live ? 'Check pickup' : 'Update'}</button>` : `<span class="pill">Data from ${dShort(dn(d.d.end))}, ${pad(at.getHours())}:${pad(at.getMinutes())}</span>`}</p><h1 tabindex="-1">${esc(r.say[0])} <em>${esc(r.say[1] || '')}</em></h1><p class="facts">${(
      r.facts || []
    )
      .filter(Boolean)
@@ -179,8 +179,12 @@ function drawStart() {
   rail.hidden = true;
   main.className = 'plain';
   const looking = cloud.state === 'wait';
+  if (looking && !window.claude && keyOf()) {
+    main.innerHTML = '<div class="start"><div><h1 tabindex="-1">Opening your dashboard…</h1></div></div>';
+    return;
+  }
   main.innerHTML = `<div class="start"><div><h1 tabindex="-1">Your Apple Watch data, on one page.</h1><p class="lead">Sleep, recovery, every workout and your whole year, drawn from your own Apple Health export. The file is opened here in your browser and is never uploaded.</p></div>
-  <div class="panel"><ol class="steps"><li><span>On your iPhone, open <b>Health</b> and tap your picture at the top right.</span></li><li><span>Tap <b>Export All Health Data</b>, then <b>Export</b>. It can take a few minutes.</span></li><li><span><b>AirDrop</b> export.zip to your Mac, or <b>Save to Files</b> and open this page on your phone.</span></li></ol><div class="do"><button type="button" class="btn" data-do="load">${ic('update')}Choose export.zip</button><button type="button" class="btn q" data-do="sample">See it with sample data</button>${court ? `<button type="button" class="btn q" data-do="pub">${esc(court.name)}’s tennis</button>` : ''}</div><p class="fine">${looking ? 'Checking your account for a dashboard you saved on another device…' : 'You can also drop the file anywhere on this page. Leave it zipped, so your routes come along. A copy saved from this dashboard opens the same way.'}</p></div></div>`;
+  <div class="panel"><ol class="steps"><li><span>On your iPhone, open <b>Health</b> and tap your picture at the top right.</span></li><li><span>Tap <b>Export All Health Data</b>, then <b>Export</b>. It can take a few minutes.</span></li><li><span><b>AirDrop</b> export.zip to your Mac, or <b>Save to Files</b> and open this page on your phone.</span></li></ol><div class="do"><button type="button" class="btn" data-do="load">${ic('update')}Choose export.zip</button><button type="button" class="btn q" data-do="sample">See it with sample data</button>${court ? `<button type="button" class="btn q" data-do="pub">${esc(court.name)}’s tennis</button>` : ''}${window.claude ? '' : '<button type="button" class="btn q" data-do="key">I have a key</button>'}</div><p class="fine">${looking ? 'Checking your account for a dashboard you saved on another device…' : 'You can also drop the file anywhere on this page. Leave it zipped, so your routes come along. A copy saved from this dashboard opens the same way.'}</p></div></div>`;
 }
 /* A site can show one person's tennis to everyone who opens it. public/tennis.json holds those sessions and nothing else;
    tools/make-tennis.mjs writes it. */
@@ -194,7 +198,21 @@ async function findPublic() {
   }
   return !!court?.sessions?.length;
 }
-function showPublic() {
+/* sessions that arrived by themselves since the page was built */
+async function addNew() {
+  try {
+    const { at, sessions } = await (await fetch('api/tennis')).json(),
+      fresh = sessions.filter(r => !court.sessions.some(x => Math.abs(startOf(x[0]) - startOf(r[0])) < 10)),
+      day = isoOf(dayAt(at));
+    if (day <= court.end && !fresh.length) return;
+    court.sessions = [...court.sessions, ...fresh].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    court.end = [court.end, day, court.sessions.at(-1)[0].slice(0, 10)].sort().pop();
+    if (S.pub) showPublic(false);
+  } catch (e) {
+    /* no store behind this site, or it can't be reached: the page shows what it was built with */
+  }
+}
+function showPublic(top = true) {
   const day = t => t.slice(0, 10);
   S.data = {
     ...{ v: 1, pulled: court.end + 'T00:00:00Z', start: day(court.sessions[0][0]), end: court.end, age: null, height: null, at: 0 },
@@ -206,8 +224,8 @@ function showPublic() {
   S.pub = { name: court.name, fill: court.estimate || null };
   S.sample = false;
   _D = null;
-  render();
-  scrollTo(0, 0);
+  render(top);
+  if (top) scrollTo(0, 0);
 }
 async function openSample() {
   const b = $('[data-do=sample]');
@@ -581,7 +599,8 @@ function drawSetup() {
       '',
     )}</div><form class="add" data-add="checks"><label class="fld">Add your own<input id="add-checks" maxlength="60" autocomplete="off"></label><button class="btn q s" style="justify-self:start">Add</button></form></section>
   ${can('food') ? `<section class="sec" id="sec-food"><h3>Food targets, per day</h3><div class="two">${f('food.protein', 'Protein, g', 'inputmode="numeric"')}${f('food.carbs', 'Carbs, g', 'inputmode="numeric"')}</div><div class="two">${f('food.fat', 'Fat, g', 'inputmode="numeric"')}${f('food.kcal', 'Calories, kcal', 'inputmode="numeric"')}</div></section>` : ''}
-  <section class="sec" id="sec-data" style="border:0;padding-bottom:40px"><h3>Your data</h3><p class="fine">${mine() ? `Export from ${dFull(dn(S.data.end))}, ${plural(D().ses.filter(x => !x.sv).length, 'workout')}.` : 'No export loaded.'} Your setup choices are saved ${cloud.state === 'on' ? 'privately in your Claude account' : 'in this browser'}.</p><div class="do"><button type="button" class="btn s" data-do="load">${mine() ? 'Load a newer export' : 'Choose export.zip'}</button></div>${mine() ? `${window.claude ? `<label class="li"><span class="x">Show my numbers on all my devices<small>${cloud.state === 'on' ? 'Keeps the daily summary in this page’s private storage in your Claude account. The export is never saved, and routes are outlines without coordinates. Claude can read it when you ask for coaching.' : 'Needs a signed-in Claude account, which this view doesn’t have.'}</small></span><input type="checkbox" class="sw" data-sync ${s.sync ? 'checked' : ''} ${cloud.state === 'on' ? '' : 'disabled'}></label>` : ''}<p class="fine" id="copymsg" aria-live="polite">A copy puts your numbers, goals and plan in one small file. Open it in this dashboard on another device or web address to carry on there.</p><div class="do"><button type="button" class="btn q s" data-do="copy">Save a copy</button><button type="button" class="btn q s" data-do="days">Download every day as a table</button><button type="button" class="btn q s" data-do="wipe">Delete my health data</button></div>` : ''}</section>`;
+  ${pickupPanel()}
+  <section class="sec" id="sec-data" style="border:0;padding-bottom:40px"><h3>Your data</h3><p class="fine">${mine() ? `Export from ${dFull(dn(S.data.end))}, ${plural(D().ses.filter(x => !x.sv).length, 'workout')}.` : 'No export loaded.'} Your setup choices are saved ${cloud.own ? 'in your private store' : cloud.state === 'on' ? 'privately in your Claude account' : 'in this browser'}.</p><div class="do"><button type="button" class="btn s" data-do="load">${mine() ? 'Load a newer export' : 'Choose export.zip'}</button></div>${mine() ? `${window.claude ? `<label class="li"><span class="x">Show my numbers on all my devices<small>${cloud.state === 'on' ? 'Keeps the daily summary in this page’s private storage in your Claude account. The export is never saved, and routes are outlines without coordinates. Claude can read it when you ask for coaching.' : 'Needs a signed-in Claude account, which this view doesn’t have.'}</small></span><input type="checkbox" class="sw" data-sync ${s.sync ? 'checked' : ''} ${cloud.state === 'on' ? '' : 'disabled'}></label>` : ''}<p class="fine" id="copymsg" aria-live="polite">A copy puts your numbers, goals and plan in one small file. Open it in this dashboard on another device or web address to carry on there.</p><div class="do"><button type="button" class="btn q s" data-do="copy">Save a copy</button><button type="button" class="btn q s" data-do="days">Download every day as a table</button><button type="button" class="btn q s" data-do="wipe">Delete my health data</button></div>` : ''}</section>`;
   if (S.pub) for (const k of ['tabs', 'you', 'goals', 'races', 'week', 'checks']) $('#sec-' + k, setup).remove();
   if (S.pub) return;
   const wh = $('[data-f=weekH]', setup);
@@ -626,6 +645,10 @@ setup.addEventListener('input', e => {
   if (el.dataset.tab) {
     s.off = el.checked ? s.off.filter(x => x !== el.dataset.tab) : [...s.off, el.dataset.tab];
     return soon();
+  }
+  if ('open' in el.dataset) {
+    s.open = el.checked;
+    return keep();
   }
   if ('sync' in el.dataset) {
     s.sync = el.checked;
@@ -770,6 +793,11 @@ document.addEventListener('click', async e => {
     $('#menu').showModal();
   } else if (k === 'copy') saveCopy();
   else if (k === 'csv' || k === 'days') saveTable(b);
+  else if (k === 'key') {
+    if (setup.open) setup.close();
+    askKey();
+  } else if (k === 'disconnect') disconnect();
+  else if (k === 'pickup') openSetup('pickup');
   else if (k === 'swing') askSwing();
   else if (k === 'swing-add') addSwing();
   else if (k === 'wipe') {
@@ -798,14 +826,15 @@ $('#menu').addEventListener('click', e => {
 /* ===== start up ===== */
 let booted;
 (async () => {
-  const [set, data, tk, hist, photo, swing] = await Promise.all(
-    ['settings', 'data', 'ticks', 'hist', 'photo', 'swing'].map(k => disk.get(k)),
+  const [set, data, tk, hist, photo, swing, live] = await Promise.all(
+    ['settings', 'data', 'ticks', 'hist', 'photo', 'swing', 'live'].map(k => disk.get(k)),
   );
   if (set) S.set = { ...BLANK, ...set };
   if (data) S.data = data;
   S.ticks = tk || {};
   S.hist = hist || [];
   S.swing = swing || null;
+  S.live = live || null;
   if (photo) ownPhoto = URL.createObjectURL(photo);
   const hot = window.claude?.hot?.data;
   if (hot?.sess) S.sess = hot.sess;
@@ -817,8 +846,10 @@ let booted;
   window.claude?.hot?.snapshot?.(() => ({ sample: S.sample, sess: S.sess }));
   booted = cloud.boot();
   if (!(await booted)) {
-    if (!S.data) (await findPublic()) ? showPublic() : drawStart();
-    return;
+    if (S.data) return S.cloudNote && render(false);
+    if (!(await findPublic())) return drawStart();
+    showPublic();
+    return addNew();
   }
   let first = true;
   const answered = new Promise(ok => {
@@ -826,7 +857,7 @@ let booted;
       sn => {
         const r = sn.data();
         if (sn.exists && r.at > S.set.at) {
-          S.set = { ...BLANK, ...JSON.parse(JSON.stringify(r)) };
+          S.set = { ...BLANK, ...JSON.parse(JSON.stringify(r)), ...(cloud.own && { sync: true }) };
           disk.set('settings', S.set);
           if (mine() && S.set.wiped > (S.data.at || 0)) forget().then(() => render());
           if (setup.open) drawSetup();
@@ -851,6 +882,19 @@ let booted;
     },
     () => {},
   );
+  if (cloud.own)
+    for (const n of LIVE)
+      cloud.doc(n).onSnapshot(
+        sn => {
+          const r = sn.data();
+          if (!r || r.at === S.live?.[n]?.at) return;
+          S.live = { ...S.live, [n]: r };
+          disk.set('live', S.live);
+          _D = null;
+          if (mine() && !load.open) redo();
+        },
+        () => {},
+      );
   const mk = isoOf(nowDay()).slice(0, 7);
   cloud.doc('ticks-' + mk).onSnapshot(
     sn => {

@@ -1781,7 +1781,7 @@ const SCR = {
         body: [
           tiles([
             [
-              'Exported',
+              d.live ? 'Last arrived' : 'Exported',
               S.sample
                 ? 'made up'
                 : dDay(dn(d.end)) + ', ' + new Date(d.pulled).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -1794,7 +1794,7 @@ const SCR = {
           ]),
           b,
         ],
-        src: 'Export again on your iPhone whenever you want fresh numbers',
+        src: d.live ? 'Your iPhone sends new numbers by itself' : 'Export again on your iPhone whenever you want fresh numbers',
       }),
     );
     cs.push(
