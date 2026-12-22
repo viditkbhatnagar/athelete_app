@@ -1,3 +1,4 @@
 dist/
 public/sample.json
 public/tennis.json
+src/replay/strokes.js
