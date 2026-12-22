@@ -39,7 +39,7 @@ const GROUPS = {
 export function open(box, o) {
   const small = Math.min(screen.width, screen.height) < 700,
     sessions = o.sessions,
-    choice = { hand: 'right', ground: 'blue', ...o.set, mix: { ...USUAL.mix, ...o.set?.mix }, kmh: { ...USUAL.kmh, ...o.set?.kmh } },
+    choice = { hand: 'right', ground: 'home', ...o.set, mix: { ...USUAL.mix, ...o.set?.mix }, kmh: { ...USUAL.kmh, ...o.set?.kmh } },
     state = { rally: 0, t: 0, n: 1, playing: false, rate: 1, only: null, again: false, view: 'court', closed: false, until: 0 };
   let s, list, shots, stage, sound;
   if (!document.getElementById('rp-css')) {

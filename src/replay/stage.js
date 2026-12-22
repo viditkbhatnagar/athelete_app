@@ -1,14 +1,25 @@
 // The scene: both players, the ball and the camera at any moment of a rally.
-import { ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { CustomToneMapping, PCFShadowMap, PerspectiveCamera, Scene, ShaderChunk, WebGLRenderer } from 'three';
 import { loadBody } from './figure.js';
 import { V } from './body.js';
 import { buildCourt } from './court.js';
+import { smoothShadows } from './light.js';
 import { at } from './flight.js';
 import { mark, tennisBall, Trail } from './kit.js';
 import { Person } from './person.js';
 import { play } from './rally.js';
 import { Track } from './track.js';
 
+/* how light becomes colour on the screen: soft in the highlights like film, then a little more contrast and colour */
+ShaderChunk.tonemapping_pars_fragment = ShaderChunk.tonemapping_pars_fragment.replace(
+  'vec3 CustomToneMapping( vec3 color ) { return color; }',
+  `vec3 CustomToneMapping( vec3 color ) {
+    vec3 v = pow( clamp( AgXToneMapping( color ), 0.0, 1.0 ), vec3( 0.4545 ) );
+    v = mix( v, v * v * ( 3.0 - 2.0 * v ), 0.5 );
+    v = mix( vec3( dot( v, vec3( 0.2126, 0.7152, 0.0722 ) ) ), v, 1.24 );
+    return pow( clamp( v * vec3( 1.012, 1.0, 0.985 ), 0.0, 1.0 ), vec3( 2.2 ) );
+  }`,
+);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)),
   soft = (a, b, x) => {
     const s = clamp((x - a) / (b - a), 0, 1);
@@ -21,9 +32,9 @@ export const VIEWS = { court: 'Court', behind: 'Behind', side: 'Side', close: 'C
 export class Stage {
   constructor(canvas, { small = false } = {}) {
     this.small = small;
+    smoothShadows(small ? 6 : 14);
     this.gl = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.gl.toneMapping = ACESFilmicToneMapping;
-    this.gl.toneMappingExposure = 1.02;
+    this.gl.toneMapping = CustomToneMapping;
     this.gl.shadowMap.enabled = true;
     this.gl.shadowMap.type = PCFShadowMap;
     this.camera = new PerspectiveCamera(40, 1, 0.06, 600);
@@ -33,14 +44,14 @@ export class Stage {
     this.eye = null;
   }
   /* the player, the court and the light of one session */
-  async set(list, { height = 1.8, left = false, hour = 17, month = 11, ground = 'blue', at: from = 'replay/' } = {}) {
+  async set(list, { height = 1.8, left = false, hour = 19, month = 11, ground = 'home', at: from = 'replay/' } = {}) {
     this.body ||= await loadBody(from);
     this.clear();
     this.list = list;
     this.o = { height, left };
     this.scene = new Scene();
-    this.court = buildCourt(this.scene, { hour, month, ground, small: this.small });
-    this.gl.toneMappingExposure = this.court.dark ? 0.98 : 1.02;
+    this.court = buildCourt(this.scene, this.gl, { hour, month, ground, small: this.small });
+    this.gl.toneMappingExposure = this.court.dark ? 1.15 : 1.1;
     this.me = new Person(this.scene, this.body, {
       height,
       left,
@@ -63,7 +74,6 @@ export class Stage {
     this.rallies = new Map();
     this.now = null;
     this.eye = null;
-    this.shift = null;
   }
   /* worked out when it is first needed; the last few are kept */
   rally(i) {
@@ -243,19 +253,20 @@ export class Stage {
         k.material.opacity = 0.85 * (1 - soft(0.7, 1.6, since));
       }
     }
-    /* the shadow map covers the part of the court that matters */
-    const L = this.court.main,
-      wide = this.view === 'court' ? 15 : 5.5;
-    if (L.shadow.camera.right !== wide) {
-      Object.assign(L.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide });
-      L.shadow.camera.updateProjectionMatrix();
-    }
-    this.shift ||= L.position.clone();
-    const c = this.view === 'court' ? new Vector3(0, 0, 0) : new Vector3(this.me.hand.x, 0, this.me.hand.z);
-    L.target.position.copy(c);
-    L.position.copy(this.shift).add(c);
-    this.court.near.visible = eye.z < this.court.end - 0.1;
+    this.shadows();
+    this.court.sway.value = this.breeze = (this.breeze || 0) + dt;
+    this.court.clear(eye);
     this.gl.render(this.scene, this.camera);
+  }
+  /* the sun's shadow map covers both players; the lamp nearest to him is kept on him, so that his shadow is the sharpest */
+  shadows() {
+    for (const c of this.court.casters)
+      if (c.sun && !c.set) {
+        c.set = true;
+        const cam = c.light.shadow.camera;
+        Object.assign(cam, { left: -16, right: 16, top: 16, bottom: -16 });
+        cam.updateProjectionMatrix();
+      }
   }
   /* gives back what the last session's scene took from the graphics card; the body itself is kept */
   clear() {
@@ -266,10 +277,11 @@ export class Stage {
       if (o.isInstancedMesh || o.isLight) o.dispose?.();
       for (const m of [o.material].flat())
         if (m) {
-          if (m.map && !keep.has(m.map)) m.map.dispose();
+          for (const k of ['map', 'normalMap']) if (m[k] && !keep.has(m[k])) m[k].dispose();
           m.dispose();
         }
     });
+    this.court?.sky.env.dispose();
     for (const p of [this.me, this.opp]) p?.figure.skeleton.dispose();
     this.scene = null;
   }
