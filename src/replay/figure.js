@@ -12,8 +12,11 @@ import {
   SkinnedMesh,
   SRGBColorSpace,
   Texture,
+  Vector2,
   Vector3,
 } from 'three';
+import { clothed, Hang, skinned } from './dress.js';
+import { bumps } from './paint.js';
 
 const picture = async (url, linear) => {
   const image = new Image();
@@ -52,15 +55,28 @@ export async function loadBody(at = 'replay/') {
     g.setIndex(new BufferAttribute(read(Uint16Array, p.idx), 1));
     shapes[p.n] = g;
   }
-  const [skin, eye, brow, lash, hair, cloth, shoe, folds] = maps;
-  return { bones: head.bones, height: head.height, shapes, maps: { skin, eye, brow, lash, hair, cloth, shoe, folds } };
+  const [skin, eye, brow, lash, hair, cloth, shoe, folds] = maps,
+    /* pores and creases, from the light and dark of the skin's own picture */
+    pores = bumps(1024, 1024, (c, w, h) => (c.translate(0, h), c.scale(1, -1), c.drawImage(skin.image, 0, 0, w, h)), 1.5, {
+      repeat: undefined,
+      flat: true,
+    });
+  return { bones: head.bones, height: head.height, shapes, maps: { skin, eye, brow, lash, hair, cloth, shoe, folds, pores } };
 }
 
 /* one person made from the body: his own colours and height, and a place for every bone */
 export class Figure {
   constructor(
     body,
-    { height = body.height, skin = '#c99a78', shirt = '#ffffff', shorts = '#1d2736', shoes = '#ffffff', hair = '#ffffff' } = {},
+    {
+      height = body.height,
+      skin = '#c3c6b8',
+      shirt = '#ecebe6',
+      trim = '#ecebe6',
+      shorts = '#1d2736',
+      shoes = '#ffffff',
+      hair = '#c8c4c0',
+    } = {},
   ) {
     this.body = body;
     this.k = height / body.height;
@@ -72,33 +88,56 @@ export class Figure {
     });
     this.rest = body.bones.map(b => new Matrix4().makeTranslation(-b.a[0], -b.a[1], -b.a[2]));
     this.skeleton = new Skeleton(this.bones, this.rest);
+    this.hang = new Hang(height);
     const m = body.maps,
       soft = o => new MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }),
+      cloth = (kind, colour, folds) =>
+        clothed(
+          new MeshPhysicalMaterial({
+            map: m.cloth,
+            normalMap: m.folds,
+            normalScale: new Vector2(folds, folds),
+            color: new Color(colour),
+            roughness: 0.86,
+            metalness: 0,
+            side: DoubleSide,
+            sheen: 0.35,
+            sheenRoughness: 0.7,
+            sheenColor: new Color(colour).lerp(new Color('#ffffff'), 0.4),
+          }),
+          kind,
+          this.hang.by,
+          new Color(trim),
+        ),
       look = {
-        skin: new MeshPhysicalMaterial({
-          map: m.skin,
-          color: new Color(skin),
-          roughness: 0.62,
-          metalness: 0,
-          sheen: 0.25,
-          sheenRoughness: 0.6,
-          sheenColor: new Color('#ffb59a'),
-        }),
+        skin: skinned(
+          new MeshPhysicalMaterial({
+            map: m.skin,
+            normalMap: m.pores,
+            normalScale: new Vector2(0.5, 0.5),
+            color: new Color(skin),
+            roughness: 0.54,
+            metalness: 0,
+            specularIntensity: 0.75,
+            clearcoat: 0.16,
+            clearcoatRoughness: 0.36,
+          }),
+        ),
         /* a little light of their own, or the shade of the brow makes them black holes */
         eyes: new MeshPhysicalMaterial({
           map: m.eye,
           emissiveMap: m.eye,
           emissive: new Color('#ffffff'),
-          emissiveIntensity: 0.12,
-          roughness: 0.2,
-          clearcoat: 0.6,
-          clearcoatRoughness: 0.1,
+          emissiveIntensity: 0.05,
+          roughness: 0.16,
+          clearcoat: 0.8,
+          clearcoatRoughness: 0.05,
         }),
         brows: soft({ map: m.brow, transparent: true, alphaTest: 0.25, depthWrite: false }),
         lashes: soft({ map: m.lash, transparent: true, alphaTest: 0.3, depthWrite: false }),
-        hair: soft({ map: m.hair, color: new Color(hair), alphaTest: 0.42, side: DoubleSide, roughness: 0.55 }),
-        shirt: soft({ map: m.cloth, normalMap: m.folds, color: new Color(shirt), side: DoubleSide }),
-        shorts: soft({ map: m.cloth, color: new Color(shorts), side: DoubleSide }),
+        hair: soft({ map: m.hair, color: new Color(hair), alphaTest: 0.42, side: DoubleSide, roughness: 0.62 }),
+        shirt: cloth('shirt', shirt, 1.7),
+        shorts: cloth('shorts', shorts, 1.4),
         shoes: soft({ map: m.shoe, color: new Color(shoes), roughness: 0.6 }),
       };
     this.look = look;

@@ -5,7 +5,7 @@ import { V } from './body.js';
 import { buildCourt } from './court.js';
 import { smoothShadows } from './light.js';
 import { at } from './flight.js';
-import { mark, tennisBall, Trail } from './kit.js';
+import { mark, patch, shade, tennisBall, Trail } from './kit.js';
 import { Person } from './person.js';
 import { play } from './rally.js';
 import { Track } from './track.js';
@@ -44,7 +44,7 @@ export class Stage {
     this.eye = null;
   }
   /* the player, the court and the light of one session */
-  async set(list, { height = 1.8, left = false, hour = 19, month = 11, ground = 'home', at: from = 'replay/' } = {}) {
+  async set(list, { height = 1.83, left = false, hour = 19, month = 11, ground = 'home', at: from = 'replay/' } = {}) {
     this.body ||= await loadBody(from);
     this.clear();
     this.list = list;
@@ -52,22 +52,27 @@ export class Stage {
     this.scene = new Scene();
     this.court = buildCourt(this.scene, this.gl, { hour, month, ground, small: this.small });
     this.gl.toneMappingExposure = this.court.dark ? 1.15 : 1.1;
+    const dark = shade();
     this.me = new Person(this.scene, this.body, {
       height,
       left,
-      looks: { skin: '#c99a78', shirt: '#ffffff', shorts: '#1d2736' },
+      looks: { shirt: '#ecebe6', trim: '#24344f', shorts: '#1d2736' },
       frame: '#1f2329',
       grip: '#e0472e',
+      shade: dark,
+      wears: true,
     });
     this.opp = new Person(this.scene, this.body, {
       height: 1.85,
       far: true,
-      looks: { skin: '#e2b897', shirt: '#33506b', shorts: '#e9e9e4', hair: '#c9a27c' },
+      looks: { skin: '#d9ddcf', shirt: '#33506b', trim: '#33506b', shorts: '#d9d8d2', hair: '#e8c8a0' },
       frame: '#e8e8e4',
       grip: '#2b6fb3',
+      shade: dark,
     });
     this.ball = tennisBall();
-    this.scene.add(this.ball);
+    this.under = patch(dark);
+    this.scene.add(this.ball, this.under.mesh);
     this.trail = new Trail(this.scene);
     this.marks = { me: mark('#ffffff'), opp: mark('#ffd166') };
     this.scene.add(this.marks.me, this.marks.opp);
@@ -134,6 +139,16 @@ export class Stage {
     for (const who of ['me', 'opp']) this[who].place(r[who].state(t), this.gaze(r, who, t));
     const ball = this.flying(r, t) || this[r.first.by].palm();
     this.ball.position.copy(ball);
+    this.under.put(ball.x, ball.z, 0, 0.13 + ball.y * 0.12, 0.13 + ball.y * 0.12, 0.6 * Math.exp(-Math.max(0, ball.y - 0.0335) / 0.45));
+    /* time that has passed on the court since the last picture, for clothes that swing */
+    const on = this.now && this.now.i === i ? t - this.now.t : 9;
+    for (const who of ['me', 'opp']) {
+      this[who].swing(on);
+      /* the shutter of a film camera: open for a fiftieth of a second, less in slow motion */
+      const open = on > 0 && on < 0.2 ? Math.min(0.02, on * 1.2) : 0;
+      this[who].smear(open ? this[who].blur.map((_, n) => r[who].state(Math.max(0, t - ((n + 1) * open) / 5))) : []);
+    }
+    this.open = on > 0 && on < 0.2 ? Math.min(1 / 70, on * 0.85) : 0;
     this.now = { i, t, r, ball };
     return this.now;
   }
@@ -220,8 +235,8 @@ export class Stage {
       room = a.own ? 1 : Math.min(1, (h - (top + bottom) * 0.72) / h, (w - right) / w + 0.12);
     this.camera.fov = (2 * Math.atan(Math.tan((this.eye.fov * Math.PI) / 360) / room) * 180) / Math.PI;
     this.camera.setViewOffset(w, h, right / 2, (bottom - top) / 2, w, h);
-    for (const m of this.me.figure.meshes) m.visible = !a.own || /shirt|shorts|shoes/.test(m.name) || m.name === 'skin';
     /* in his own eyes the head must not be in the way */
+    for (const m of this.me.figure.meshes) m.visible = !a.own || /shirt|shorts|shoes|skin/.test(m.name);
     if (a.own) this.camera.near = 0.13;
     else this.camera.near = 0.06;
 
@@ -229,8 +244,8 @@ export class Stage {
     const eye = this.camera.position,
       away = eye.distanceTo(ball),
       dot = (2 * away * Math.tan((this.camera.fov * Math.PI) / 360)) / (this.gl.domElement.clientHeight || 700);
-    this.ball.scale.setScalar(Math.max(1, (dot * (this.high > 600 && this.wide > 700 ? 2.8 : 2.2)) / 0.0335));
-    this.ball.rotation.set(t * 9, t * 3, 0);
+    const big = Math.max(1, (dot * (this.high > 600 && this.wide > 700 ? 2.8 : 2.2)) / 0.0335);
+    this.roll(r, t, ball, big);
     const from = r.plan.hits[0].t,
       places = [];
     for (let n = 0; n < 30; n++) {
@@ -258,6 +273,30 @@ export class Stage {
     this.court.clear(eye);
     this.gl.render(this.scene, this.camera);
   }
+  /* the ball turns with the spin of the shot; a fast one is drawn out along its way, as a film would show it */
+  roll(r, t, ball, big) {
+    const b = this.ball,
+      hit = r.plan.hits.filter(h => h.t <= t).at(-1),
+      was = this.open ? this.flying(r, t - this.open) : null,
+      path = was ? ball.clone().sub(was) : null,
+      long = path ? path.length() : 0;
+    if (was && long > 0.05 && long < 1.2) {
+      b.quaternion.setFromUnitVectors(V(0, 0, 1), path.divideScalar(long));
+      b.position.copy(ball).lerp(was, 0.5);
+      b.scale.set(big, big, big + long / 0.067);
+      return;
+    }
+    b.position.copy(ball);
+    b.scale.setScalar(big);
+    if (!hit) return b.rotation.set(t * 2, 0, 0.4);
+    const bounce = hit.flight.hits[0]?.t ?? 9,
+      since = t - hit.t,
+      turns = ((hit.rpm / 60) * (Math.min(since, bounce) + Math.max(0, since - bounce) * 0.6)) % 1,
+      side = hit.who === 'me' ? 1 : -1,
+      over = V(-hit.flight.path[1][2] + hit.flight.path[0][2], 0, hit.flight.path[1][0] - hit.flight.path[0][0]).normalize();
+    /* topspin: the top of the ball moves the way it flies */
+    b.quaternion.setFromAxisAngle(V(-over.x * side, 0, -over.z * side), turns * 2 * Math.PI);
+  }
   /* the sun's shadow map covers both players; the lamp nearest to him is kept on him, so that his shadow is the sharpest */
   shadows() {
     for (const c of this.court.casters)
@@ -268,22 +307,21 @@ export class Stage {
         cam.updateProjectionMatrix();
       }
   }
-  /* gives back what the last session's scene took from the graphics card; the body itself is kept */
+  /* gives back what the scene took from the graphics card; the body itself is kept */
   clear() {
-    const keep = new Set(Object.values(this.body?.maps || {})),
-      shapes = new Set(Object.values(this.body?.shapes || {}));
+    for (const p of [this.me, this.opp]) p?.remove();
+    this.me = this.opp = null;
     this.scene?.traverse(o => {
-      if (o.geometry && !shapes.has(o.geometry)) o.geometry.dispose();
+      o.geometry?.dispose();
       if (o.isInstancedMesh || o.isLight) o.dispose?.();
       for (const m of [o.material].flat())
         if (m) {
-          for (const k of ['map', 'normalMap']) if (m[k] && !keep.has(m[k])) m[k].dispose();
+          for (const k of ['map', 'normalMap']) m[k]?.dispose();
           m.dispose();
         }
     });
     this.court?.sky.env.dispose();
-    for (const p of [this.me, this.opp]) p?.figure.skeleton.dispose();
-    this.scene = null;
+    this.scene = this.court = null;
   }
   dispose() {
     this.clear();

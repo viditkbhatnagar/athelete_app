@@ -13,12 +13,13 @@ import {
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
+  PlaneGeometry,
   RingGeometry,
   SphereGeometry,
   TubeGeometry,
   Vector3,
 } from 'three';
-import { painted } from './paint.js';
+import { painted, shade } from './paint.js';
 
 /* 68.5 cm long; its own origin is where the hand holds it, up runs along the shaft */
 let strings;
@@ -98,6 +99,104 @@ export function racket(frame = '#20242c', accent = '#e0472e') {
   return g;
 }
 
+/* the same racket, seen through: only its frame, for the blur of a fast swing */
+export function ghost(frame, faint) {
+  const g = racket(frame, frame);
+  for (const m of g.children) {
+    m.castShadow = false;
+    m.material = m.material.isMeshBasicMaterial
+      ? new MeshBasicMaterial({
+          map: strings,
+          color: '#f3f1e6',
+          transparent: true,
+          opacity: faint * 0.55,
+          side: DoubleSide,
+          depthWrite: false,
+        })
+      : new MeshStandardMaterial({ color: frame, transparent: true, opacity: faint, depthWrite: false });
+    m.renderOrder = 3;
+  }
+  g.visible = false;
+  return g;
+}
+/* a plain sports watch. Its origin is the middle of the wrist, y runs along the arm toward the hand, z out of the back of the hand */
+export function watch() {
+  const g = new Group(),
+    band = new MeshStandardMaterial({ color: '#1b1d21', roughness: 0.8 }),
+    steel = new MeshPhysicalMaterial({ color: '#3a3d42', roughness: 0.32, metalness: 0.8 }),
+    glass = new MeshPhysicalMaterial({ color: '#050608', roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.04 }),
+    strap = new CylinderGeometry(0.0305, 0.0305, 0.021, 32, 1, true),
+    add = (geo, m) => {
+      const x = new Mesh(geo, m);
+      x.castShadow = true;
+      g.add(x);
+      return x;
+    };
+  strap.scale(1.06, 1, 0.94);
+  band.side = DoubleSide;
+  add(strap, band);
+  /* the case: a box with round corners */
+  const w = 0.0175,
+    h = 0.0205,
+    r = 0.007,
+    pts = [];
+  for (let q = 0; q < 4; q++)
+    for (let i = 0; i <= 5; i++) {
+      const a = ((q + i / 5) * Math.PI) / 2,
+        sx = q === 0 || q === 3 ? 1 : -1,
+        sy = q < 2 ? 1 : -1;
+      pts.push([sx * (w - r) + Math.cos(a) * r, sy * (h - r) + Math.sin(a) * r]);
+    }
+  const n = pts.length,
+    slab = (k, z0, z1, m) => {
+      const pos = [],
+        idx = [];
+      for (const z of [z0, z1]) for (const [x, y] of pts) pos.push(x * k, y * k, z);
+      pos.push(0, 0, z1);
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        idx.push(i, j, n + j, i, n + j, n + i, n + i, n + j, 2 * n);
+      }
+      const b = new BufferGeometry();
+      b.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+      b.setIndex(idx);
+      const flat = b.toNonIndexed();
+      flat.computeVertexNormals();
+      b.dispose();
+      return add(flat, m);
+    };
+  slab(1, 0.024, 0.0345, steel);
+  slab(0.88, 0.0345, 0.0352, glass);
+  return g;
+}
+/* the dark patch under a foot or a ball: {mesh, put(x, z, turn, long, wide, how dark)} */
+export function patch(map) {
+  const m = new Mesh(
+    new PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    new MeshBasicMaterial({
+      map,
+      color: '#000000',
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+    }),
+  );
+  m.renderOrder = 1;
+  return {
+    mesh: m,
+    put(x, z, turn, long, wide, dark) {
+      m.visible = dark > 0.01;
+      m.position.set(x, 0.007, z);
+      m.rotation.set(0, turn, 0);
+      m.scale.set(wide, 1, long);
+      m.material.opacity = dark;
+    },
+  };
+}
+export { shade };
+
 export function tennisBall() {
   const felt = painted(256, 128, (c, w, h) => {
     c.fillStyle = '#d3ec3a';
@@ -130,7 +229,7 @@ export class Trail {
     const paint = new Float32Array(n * 2 * 4),
       idx = [];
     for (let i = 0; i < n; i++) {
-      for (const s of [0, 1]) paint.set([c.r, c.g, c.b, (1 - i / (n - 1)) ** 1.6 * 0.72], (i * 2 + s) * 4);
+      for (const s of [0, 1]) paint.set([c.r, c.g, c.b, (1 - i / (n - 1)) ** 1.6 * 0.5], (i * 2 + s) * 4);
       if (i < n - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3);
     }
     g.setAttribute('position', this.at);
