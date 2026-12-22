@@ -9,3 +9,4 @@ export.xml
 apple_health_export/
 private/
 *-copy-*.json
+dashboard-key.txt

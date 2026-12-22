@@ -1,3 +1,7 @@
 test/
 tools/
 README.md
+dashboard-key.txt
+private/
+node_modules/
+docs/

@@ -1,16 +1,19 @@
 {
   "name": "athelete-app",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "A private training and health dashboard that reads an Apple Health export in the browser.",
+  "description": "A training and health dashboard that reads an Apple Health export in the browser and can keep itself up to date from an iPhone.",
   "scripts": {
     "build": "node build.mjs",
     "start": "node build.mjs && node tools/serve.mjs",
     "sample": "node tools/make-sample.mjs",
     "test": "node --test test/*.test.mjs",
-    "format": "npx prettier@3 --write \"**/*.{js,mjs,css}\""
+    "format": "npx prettier@3 --write \"{api,lib,src,test,tools}/*.{js,mjs,css}\" build.mjs"
   },
   "engines": {
     "node": ">=22"
+  },
+  "dependencies": {
+    "@vercel/blob": "^3.0.1"
   }
 }
