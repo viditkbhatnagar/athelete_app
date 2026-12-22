@@ -4,10 +4,11 @@ import { loadBody } from './figure.js';
 import { V } from './body.js';
 import { buildCourt } from './court.js';
 import { smoothShadows } from './light.js';
-import { at } from './flight.js';
+import { at, dribble } from './flight.js';
 import { mark, patch, shade, tennisBall, Trail } from './kit.js';
 import { Person } from './person.js';
 import { play } from './rally.js';
+import { BOUNCES } from './strokes.js';
 import { Track } from './track.js';
 
 /* how light becomes colour on the screen: soft in the highlights like film, then a little more contrast and colour */
@@ -88,7 +89,12 @@ export class Stage {
       r = { plan, me: new Track(plan, 'me', this.o), opp: new Track(plan, 'opp', { height: 1.85 }) };
       const first = plan.hits[0],
         by = first.who;
-      r.first = { by, t: first.t, off: first.t - TOSS[first.kind] };
+      r.first = {
+        by,
+        t: first.t,
+        off: first.t - TOSS[first.kind],
+        drops: first.kind === 'serve' ? BOUNCES.map(b => b.map(x => first.t + x)) : [],
+      };
       this.rallies.set(i, r);
       if (this.rallies.size > 6) this.rallies.delete(this.rallies.keys().next().value);
     }
@@ -105,6 +111,7 @@ export class Stage {
         p = at(h.flight, t - h.t);
       return V(p[0] * s(h.who), p[1], p[2] * s(h.who));
     }
+    for (const d of r.first.drops) if (d.way && t > d[0] && t < d[1]) return d.way(t - d[0]);
     if (t < r.first.off) return null;
     /* tossed up: from the hand to the strings, with nothing but gravity */
     const h = hits[0],
@@ -123,6 +130,12 @@ export class Stage {
     let g = ball || rest;
     if (!ball && r.first.by !== who) g = V(0, 1.4, -11 * s);
     if (ball && t < r.first.t && r.first.by === who) g = rest.clone().lerp(ball, soft(r.first.off, r.first.off + 0.15, t));
+    /* down at the ball while he bounces it, and up again before the toss */
+    const [one, two] = r.first.drops;
+    if (one?.low && r.first.by === who && t < r.first.off) {
+      const down = soft(one[0] - 0.7, one[0] - 0.15, t) * (1 - soft(two[1], two[1] + 0.4, t));
+      g = rest.clone().lerp(ball ? one.low.clone().lerp(ball, 0.6) : one.low, down);
+    }
     for (const h of r.plan.hits)
       if (h.who === who && t >= h.t && t < h.t + 0.34) g = V(h.at[0] * s, h.at[1], h.at[2] * s).lerp(g, soft(0.1, 0.34, t - h.t));
     return g;
@@ -132,8 +145,15 @@ export class Stage {
     const r = this.rally(i);
     if (!r.first.from) {
       /* where the hand is when it lets go of the ball */
-      const p = this[r.first.by];
-      r.first.from = p.place(r[r.first.by].state(r.first.off), V(0, 1.35, p.far ? 11 : -11)).palm();
+      const p = this[r.first.by],
+        hand = (t, look) => p.place(r[r.first.by].state(t), look || V(0, 1.35, p.far ? 11 : -11)).palm();
+      r.first.from = hand(r.first.off);
+      for (const d of r.first.drops) {
+        const a = hand(d[0]),
+          way = dribble(a.toArray(), hand(d[1]).toArray(), d[1] - d[0]);
+        d.way = t => V(...way(t));
+        d.low = V(a.x, 0.42, a.z);
+      }
     }
     t = clamp(t, 0, r.plan.end);
     for (const who of ['me', 'opp']) this[who].place(r[who].state(t), this.gaze(r, who, t));

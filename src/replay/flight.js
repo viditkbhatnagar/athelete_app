@@ -68,6 +68,27 @@ export function at(f, t) {
     b = f.path[Math.min(i + 1, f.path.length - 1)];
   return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 }
+/* a ball pushed to the ground from one hand's place and back in it at another, `T` seconds later: where it is after t seconds */
+export function dribble(from, to, T) {
+  const down = td => {
+      const push = (from[1] - R - (G / 2) * td * td) / td;
+      return { push, up: 0.75 * (push + G * td) };
+    },
+    ends = td => R + down(td).up * (T - td) - (G / 2) * (T - td) ** 2;
+  let lo = 0.06,
+    hi = T - 0.06;
+  for (let i = 0; i < 40; i++) {
+    const m = (lo + hi) / 2;
+    if (ends(m) > to[1]) lo = m;
+    else hi = m;
+  }
+  const { push, up } = down(lo);
+  return t => {
+    const y = t < lo ? from[1] - push * t - (G / 2) * t * t : R + up * (t - lo) - (G / 2) * (t - lo) ** 2,
+      s = t / T;
+    return [from[0] + (to[0] - from[0]) * s, Math.max(R, y), from[2] + (to[2] - from[2]) * s];
+  };
+}
 const launch = (kmh, up, dir) => {
   const v = kmh / 3.6;
   return [v * Math.cos(up) * dir[0], v * Math.sin(up), v * Math.cos(up) * dir[1]];

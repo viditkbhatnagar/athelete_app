@@ -143,8 +143,15 @@ export class Solver {
         upper = times(frame(j.mid.clone().sub(from), j.hinge), arm.q1),
         lower = times(frame(j.end.clone().sub(j.mid), j.hinge), arm.q2),
         axis = unit(j.end.clone().sub(j.mid)),
-        hand = h.q ? lower.clone().slerp(h.q, h.on ?? 1) : lower,
-        spin = twist(times(hand, back(lower)), axis);
+        hand = h.q ? lower.clone().slerp(h.q, h.on ?? 1) : lower.clone();
+      if (h.down) {
+        /* the palm turns to the ground, by as much as a forearm can */
+        const palm = moved(hand, m.palm).addScaledVector(axis, -moved(hand, m.palm).dot(axis)).normalize(),
+          low = V(0, -1, 0).addScaledVector(axis, axis.y).normalize(),
+          turn = Math.atan2(cross(palm, low).dot(axis), palm.dot(low));
+        hand.premultiply(about(axis, clamp(turn, -1.9, 1.9) * h.down));
+      }
+      const spin = twist(times(hand, back(lower)), axis);
       set(arm.one, from, upper);
       set(arm.two, j.mid, times(about(axis, spin * 0.5), lower));
       set(arm.end, j.end, hand);

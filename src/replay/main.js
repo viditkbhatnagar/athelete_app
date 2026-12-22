@@ -14,7 +14,7 @@ const GROUPS = {
   },
   groupOf = kind => Object.keys(GROUPS).find(g => GROUPS[g][1].includes(kind)),
   RATES = [0.25, 0.5, 1, 2],
-  LEAD = { serve: 2.35 },
+  LEAD = { serve: 3.25 },
   leadOf = kind => LEAD[kind] ?? 1.35,
   esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]),
   int = v => Math.round(v).toLocaleString('en-US'),

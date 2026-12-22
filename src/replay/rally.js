@@ -305,7 +305,7 @@ export function play(list, index, { height = SIZE, left = false, other = 1.85 } 
   };
 
   /* ---- the first ball ---- */
-  let t = r.opens === 'feed' ? 1.7 : 3,
+  let t = r.opens === 'feed' ? 1.7 : 4.5,
     i = 0,
     coming;
   const serveFrom = (who, s) => {
@@ -386,5 +386,13 @@ export function play(list, index, { height = SIZE, left = false, other = 1.85 } 
   }
   const last = hits.at(-1),
     end = last.t + Math.min(last.flight.end, (last.flight.hits[0]?.t ?? 1) + 1.5);
-  return { i: index, hits, end, opens: r.opens, start, chase: { ...coming, stand: stand(coming.kind, coming.ball, 0, other) } };
+  return {
+    i: index,
+    seed: list.seed,
+    hits,
+    end,
+    opens: r.opens,
+    start,
+    chase: { ...coming, stand: stand(coming.kind, coming.ball, 0, other) },
+  };
 }

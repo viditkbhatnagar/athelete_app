@@ -2,8 +2,8 @@
 // so any moment can be shown straight away, forward or back. Places are in his own measure; a left-hander is worked out as a mirror image.
 import { Quaternion } from 'three';
 import { alone, Curve, flat, read } from './motion.js';
-import { SIZE } from './rally.js';
-import { contact, READY, RUN, SPOT, STROKES } from './strokes.js';
+import { seeded, SIZE } from './rally.js';
+import { BOUNCES, contact, READY, RUN, SPOT, STROKES } from './strokes.js';
 
 const DT = 1 / 120,
   FAST = 4.3, // the quickest he covers ground between shots, in metres a second
@@ -118,7 +118,7 @@ export class Track {
     this.#path(mine, from, rally, who, end);
     this.#feet(mine, end, rally, who);
     this.#height();
-    this.#poses(mine);
+    this.#poses(mine, seeded(`${rally.seed ?? ''}${rally.i ?? ''}${who}`));
   }
 
   #path(mine, from, rally, who, end) {
@@ -456,7 +456,7 @@ export class Track {
   }
 
   /* ---- the poses ---- */
-  #poses(mine) {
+  #poses(mine, rnd) {
     const k = this.k,
       keys = [],
       ready = flat(READY),
@@ -465,6 +465,7 @@ export class Track {
         keys.push({ t, v });
       };
     this.swing = [];
+    this.palm = mine[0]?.kind === 'serve' ? mine[0].t : null; // his hand is over the ball while he bounces it
     if (mine[0]?.kind !== 'serve') put(0, ready);
     for (const h of mine) {
       const s = STROKES[h.kind],
@@ -472,12 +473,42 @@ export class Track {
         up = h.ball[1] / k - c[1],
         coming = h.before ? speedAt(h.before.flight, h.t - h.before.t) : 0,
         quick = clamp(headSpeed(h.kind) / Math.max(5, needed(h.kmh, coming)), 0.5, 1.3),
-        when = t => t * mix(quick, 1, soft(0.1, 0.5, Math.abs(t)));
+        when = t => t * mix(quick, 1, soft(0.1, 0.5, Math.abs(t))),
+        /* no two swings are quite the same: how big, how high, how low he sits, how high he finishes. None of it at the moment of contact */
+        v = Array.from({ length: 9 }, () => clamp(rnd.around(0, 0.5), -1, 1)),
+        much = h.kind === 'serve' ? 0.45 : 1,
+        vary = key => {
+          const a = much * soft(0.06, 0.34, -key.t) * soft(-1.7, -1.1, key.t),
+            b = much * soft(0.07, 0.24, key.t),
+            shift = (p, d) => p.map((x, i) => x + d[i]);
+          if (!a && !b) return key;
+          /* the arms go round with the chest */
+          const extra = 0.07 * v[0] * a * key.chest[0] + 6 * v[4] * b,
+            c = Math.cos(extra * D),
+            z = Math.sin(extra * D),
+            round = p => [p[0] * c - p[2] * z, p[1], p[2] * c + p[0] * z];
+          return {
+            ...key,
+            h: key.h - 0.022 * Math.abs(v[3]) * a - 0.012 * v[6] * b,
+            chest: [key.chest[0] + extra, key.chest[1] + 2.5 * v[1] * a + 3 * v[5] * b, key.chest[2] + 2 * v[7] * (a + b)],
+            hip: [key.hip[0] + extra * 0.6, key.hip[1], key.hip[2]],
+            hand: shift(round(key.hand), [0.02 * v[2] * a, 0.045 * v[1] * a + 0.045 * v[5] * b, 0.02 * v[7] * a + 0.02 * v[6] * b]),
+            rk: round(key.rk),
+            face: round(key.face),
+            er: round(key.er),
+            el: round(key.el),
+            left:
+              key.on > 0.5
+                ? round(key.left)
+                : shift(round(key.left), [0.04 * v[8] * (a + b), 0.05 * v[6] * (a + b), 0.03 * v[2] * (a + b)]),
+          };
+        };
       this.swing.push({ t: h.t, quick, kind: h.kind });
       const first = s.keys[0].t;
       if (first > -2) put(h.t + first - 0.28, ready);
-      for (const key of s.keys) {
-        const w = key.t < 0 ? Math.exp(-((key.t / 0.3) ** 2)) : Math.exp(-((key.t / 0.17) ** 2)),
+      for (const drawn of s.keys) {
+        const key = vary(drawn),
+          w = key.t < 0 ? Math.exp(-((key.t / 0.3) ** 2)) : Math.exp(-((key.t / 0.17) ** 2)),
           low = Math.min(0, up) * w,
           high = Math.max(0, up) * w;
         put(
@@ -527,7 +558,19 @@ export class Track {
       p.q.slerp(run.q, go);
     }
     p.hand[1] += 0.006 * Math.sin(t * 2.1) * rest;
-    const high = Math.min(p.h * k, this.#look(this.cap, t)) + this.#look(this.lift, t) + 0.012 * Math.abs(beat) * pace * k;
+    /* he breathes, and waits on springy legs, shifting his weight from foot to foot */
+    p.chest[1] += 0.9 * Math.sin(t * 2.7) * (0.35 + 0.65 * rest);
+    const wait = rest * rest * (this.palm == null || t > this.palm ? 1 : 0),
+      spring = 0.013 * Math.sin(t * 12.4) * wait,
+      over = 0.018 * Math.sin(t * 3.1) * wait;
+    p.hip[2] += 1.6 * Math.sin(t * 3.1) * wait;
+    q.x += over * k * Math.cos(q.yaw);
+    const high = Math.min(p.h * k + spring * k, this.#look(this.cap, t)) + this.#look(this.lift, t) + 0.012 * Math.abs(beat) * pace * k,
+      since = this.palm == null ? 9 : t - this.palm,
+      down =
+        since > 0
+          ? 0
+          : soft(BOUNCES[0][0] - 0.8, BOUNCES[0][0] - 0.3, since) * (1 - soft(BOUNCES[1][1] + 0.05, BOUNCES[1][1] + 0.4, since));
     /* the strings are where the ball is when they meet, to the millimetre */
     let fix = [0, 0, 0];
     for (const h of this.mine)
@@ -536,7 +579,7 @@ export class Track {
           e = this.#miss(h);
         fix = fix.map((x, i) => x + e[i] * w);
       }
-    return { ...q, y: high, pose: p, feet: { r, l }, fix, k };
+    return { ...q, y: high, pose: p, feet: { r, l }, fix, k, down };
   }
   /* how far the strings would be from the ball */
   #miss(h) {
