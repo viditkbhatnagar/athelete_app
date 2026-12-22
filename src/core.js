@@ -219,7 +219,7 @@ const DEMO = {
     0: ['Easy run', 40],
     1: ['Strength', 55],
     2: ['Intervals', 50],
-    3: ['Mobility', 25],
+    3: ['Tennis', 85],
     4: ['Strength', 55],
     5: ['Long run', 85],
     6: ['Easy ride', 75],

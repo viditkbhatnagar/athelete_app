@@ -17,6 +17,15 @@ const data = await reader.readExport(await fs.openAsBlob(dir + '/export.xml'), (
 const keep = data.sessions.filter(s => data.curve[s.id]).slice(-KEEP_CURVES);
 data.curve = Object.fromEntries(keep.map(s => [s.id, data.curve[s.id]]));
 data.at = 1;
+/* made-up shot counts, in the shape the SwingVision reader gives */
+data.swing = data.sessions
+  .filter(s => s.ty === 'Tennis')
+  .map((s, i) => ({
+    t: `${s.d}T${String(Math.floor(s.at / 60)).padStart(2, '0')}:${String(s.at % 60).padStart(2, '0')}`,
+    min: Math.round(s.s / 60),
+    shots: Math.round((s.s / 60) * (3.1 + 0.5 * Math.sin(i / 6) + 0.45 * Math.sin(i * 2.4))),
+    hr: s.hr,
+  }));
 
 const out = new URL('../public/sample.json', import.meta.url);
 fs.writeFileSync(out, JSON.stringify(data));

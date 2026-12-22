@@ -140,7 +140,8 @@ SCR.tennis = D => {
     fromSwing = T.filter(s => s.sv).length,
     from = WATCH + (fromSwing ? `, and ${plural(fromSwing, 'session')} only SwingVision has` : ''),
     now = T.filter(s => yearOf(s) === year),
-    then = T.filter(s => yearOf(s) === year - 1 && s.d.slice(5) <= isoOf(D.s0 + L).slice(5)),
+    whole = D.s0 <= dn(`${year - 1}-01-01`), // a last year with months missing is no fair comparison
+    then = whole ? T.filter(s => yearOf(s) === year - 1 && s.d.slice(5) <= isoOf(D.s0 + L).slice(5)) : [],
     listTable = list => () => [
       ['Day', 'Start', 'Time', 'Shots', 'Shots an hour', 'Heart rate', 'Distance'],
       list
@@ -398,7 +399,7 @@ SCR.tennis = D => {
       most && ['Most shots', int(most.shots), dFull(D.s0 + most.i)],
       fast && ['Most shots an hour', int(perHour(fast)), dFull(D.s0 + fast.i)],
       ['Longest session', hm(long.min), dFull(D.s0 + long.i)],
-      ['Biggest week', hm(time(big[1])), `${plural(big[1].length, 'session')}, week of ${dFull(+big[0])}`],
+      big[1].length > 1 && ['Biggest week', hm(time(big[1])), `${plural(big[1].length, 'session')}, week of ${dFull(+big[0])}`],
       streak.n > 1 && ['Most days in a row', String(streak.n), `ending ${dFull(D.s0 + streak.i)}`],
     ].filter(Boolean);
   const bestCard = card({

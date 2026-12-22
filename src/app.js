@@ -216,6 +216,7 @@ function freshen(d) {
   for (const c in d.col) d.col[c].length = Math.min(d.col[c].length, n);
   d.seg = Object.fromEntries(Object.entries(d.seg).map(([x, v]) => [mv(x), v]));
   d.sessions = d.sessions.map(s => ({ ...s, d: mv(s.d) })).filter(s => dn(s.d) <= t);
+  d.swing = d.swing.map(r => ({ ...r, t: mv(r.t.slice(0, 10)) + r.t.slice(10) }));
   d.sources = d.sources.map(s => ({ ...s, first: mv(s.first), last: isoOf(Math.min(t, dn(s.last) + k)) }));
   d.pulled = new Date().toISOString();
   return d;

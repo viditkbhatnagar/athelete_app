@@ -46,7 +46,7 @@ test('recovers sleep and its stages to the minute', () => {
 test('keeps every session once, and drops copies written by a second app', () => {
   assert.equal(data.sessions.length, truth.workouts.length);
   assert.ok(data.counts.doubles > 0);
-  const type = { run: 'Running', strength: 'TraditionalStrengthTraining', ride: 'Cycling', yoga: 'Yoga' };
+  const type = { run: 'Running', strength: 'TraditionalStrengthTraining', ride: 'Cycling', tennis: 'Tennis' };
   truth.workouts.forEach((w, i) => {
     const s = data.sessions[i];
     assert.equal(s.d, w.ds);

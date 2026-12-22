@@ -50,7 +50,7 @@ export function makeExport(out, { days: DAYS = 520, end: END = '2026-12-22', cut
     { k: 'run', km: 6.2, pace: 345, hr: 148 },
     { k: 'strength', min: 52, hr: 112 },
     { k: 'run', km: 8.1, pace: 322, hr: 158 },
-    { k: 'yoga', min: 28, hr: 88 },
+    { k: 'tennis', min: 85, hr: 136 },
     { k: 'strength', min: 55, hr: 115 },
     { k: 'run', km: 13.5, pace: 356, hr: 146 },
     { k: 'ride', km: 31, pace: 140, hr: 134 },
@@ -176,7 +176,7 @@ export function makeExport(out, { days: DAYS = 520, end: END = '2026-12-22', cut
     if (!skip) {
       const grow = 0.82 + f * 0.32,
         wave = 0.9 + 0.2 * Math.sin(i / 9),
-        s0 = at(day, wd >= 5 ? 23400 : p.k === 'strength' ? 66600 : 23000) + Math.round(R() * 1500);
+        s0 = at(day, wd >= 5 ? 23400 : p.k === 'strength' ? 66600 : p.k === 'tennis' ? 68400 : 23000) + Math.round(R() * 1500);
       let dur,
         km = 0;
       if (p.km) {
@@ -185,7 +185,7 @@ export function makeExport(out, { days: DAYS = 520, end: END = '2026-12-22', cut
       } else dur = Math.round(p.min * 60 * (0.85 + R() * 0.3));
       const e0 = s0 + dur;
       busy.push([s0, e0]);
-      const type = { run: 'Running', strength: 'TraditionalStrengthTraining', yoga: 'Yoga', ride: 'Cycling' }[p.k],
+      const type = { run: 'Running', strength: 'TraditionalStrengthTraining', tennis: 'Tennis', ride: 'Cycling' }[p.k],
         indoor = !p.km || R() < 0.12;
       let hsum = 0,
         hmax = 0,
@@ -198,7 +198,7 @@ export function makeExport(out, { days: DAYS = 520, end: END = '2026-12-22', cut
           tgt * (1 - 0.34 * Math.exp(-s / 110)) +
           x * (p.km ? 7 : 2) +
           G() * 2.1 +
-          (p.k === 'strength' ? 18 * Math.sin(s / 95) : 4 * Math.sin(s / 260));
+          (p.k === 'strength' ? 18 * Math.sin(s / 95) : p.k === 'tennis' ? 13 * Math.sin(s / 140) : 4 * Math.sin(s / 260));
         if (p.k === 'run' && wd === 2 && x > 0.25 && x < 0.8) h += s % 420 < 240 ? 13 : -7;
         h = Math.round(h);
         rec(Q + 'HeartRate', 'count/min', s0 + s, s0 + s, h, {
@@ -274,7 +274,7 @@ export function makeExport(out, { days: DAYS = 520, end: END = '2026-12-22', cut
         fs.writeFileSync(out + '/workout-routes/' + name, gx + '    </trkseg>\n  </trk>\n</gpx>\n');
         ref = `  <WorkoutRoute sourceName="${W}" sourceVersion="12.1" device="${WD}" creationDate="${st(e0)}" startDate="${st(s0)}" endDate="${st(e0)}">\n   <MetadataEntry key="HKMetadataKeySyncVersion" value="2"/>\n   <FileReference path="/workout-routes/${name}"/>\n  </WorkoutRoute>\n`;
       }
-      const kc = Math.round((dur / 60) * (p.k === 'run' ? 11.2 : p.k === 'ride' ? 8.1 : p.k === 'strength' ? 6 : 3)),
+      const kc = Math.round((dur / 60) * (p.k === 'run' ? 11.2 : p.k === 'ride' ? 8.1 : p.k === 'tennis' ? 7.4 : 6)),
         avg = hsum / hc;
       const sts = (ty, a) => `<WorkoutStatistics type="${Q + ty}" startDate="${st(s0)}" endDate="${st(e0)}" ${a}/>`;
       const stats = [
@@ -295,7 +295,7 @@ export function makeExport(out, { days: DAYS = 520, end: END = '2026-12-22', cut
         'appleEffortScore',
         s0,
         e0,
-        { run: wd === 2 ? 8 : 6, strength: 6, yoga: 2, ride: 5 }[p.k],
+        { run: wd === 2 ? 8 : 6, strength: 6, tennis: 6, ride: 5 }[p.k],
         { src: 'Fitness', dev: '' },
       );
       if (p.k === 'run' && R() < 0.3)
@@ -304,7 +304,7 @@ export function makeExport(out, { days: DAYS = 520, end: END = '2026-12-22', cut
         );
       if (p.k === 'run' && !indoor && R() < 0.6) rec(Q + 'VO2Max', 'mL/min·kg', e0, e0, (42.4 + f * 4.1 + G() * 0.35).toFixed(2));
       if (p.km) rec(Q + 'HeartRateRecoveryOneMinute', 'count/min', e0 + 60, e0 + 60, Math.round(24 + f * 7 + G() * 3));
-      ex += (dur / 60) * (p.k === 'yoga' ? 0.3 : 0.95);
+      ex += (dur / 60) * 0.95;
       move += kc;
       truth.workouts.push({ ds, k: p.k, dur, km: +dist.toFixed(3), avg: +avg.toFixed(1), hmax, route: !!ref });
     }
