@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2027 Dashboard</title>
+<meta name="claude:search" content="A personal training and health dashboard that reads an Apple Health export.zip in the browser. Screens for readiness, sleep, HRV, workouts, a workout analyzer, a plan calendar, races, year in review, nutrition, a 3D cloud of goals and sessions, and wearables. Glass cards over a photo, with six looks to choose from. Similar to Whoop, Garmin Connect or Bevel, for Apple Watch.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Manrope:wght@300..700&family=Newsreader:wght@400..600&display=swap">
+<style>
+/*STYLE*/
+</style>
+</head>
+<body data-look="glass">
+<div class="sky" aria-hidden="true"><i></i></div>
+<nav class="rail" id="rail" aria-label="Screens" hidden></nav>
+<main id="main"></main>
+<div id="tip" role="status"></div>
+<dialog id="setup" aria-label="Setup"></dialog>
+<dialog id="menu" aria-label="All screens"></dialog>
+<dialog id="load" aria-label="Loading your export" style="width:min(480px,calc(100vw - 28px));border-radius:24px;margin:auto"></dialog>
+<input type="file" id="file" accept=".zip,.xml,application/zip,text/xml" hidden aria-label="Apple Health export">
+<input type="file" id="pic" accept="image/*" hidden aria-label="Background photo">
+<script type="text/plain" id="reader">
+/*READER*/
+</script>
+<script>
+/*APP*/
+</script>
+</body>
+</html>
