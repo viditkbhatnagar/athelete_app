@@ -94,9 +94,9 @@ The strokes are recorded ones: the opponent's from two open motion-capture colle
 
 ## The shot coach
 
-For every filmed ball he answered, the coach plays about ten possible shots, each 240 times with the scatter of his own filmed shots, and counts how often it goes in, how far the other player has to run and where it leaves him. The best one is set beside what he played: speed, angle, direction, depth, and why.
+For every filmed ball he answered, the coach plays about ten possible shots at seven depths, each up to 240 times with an assumed scatter, and counts how often it goes in, how far the other player has to run and where it leaves him. The best one is set beside what he played: speed, angle, direction, depth, and why.
 
-It is advice from a model, for one against one. It knows how his shots scatter, not how he felt, and the other player in it is a typical club player.
+It is advice from a model, for one against one. How much his shots scatter, how fast people run and what a short ball costs are assumptions. `src/replay/sure.json` says for each ball how often the advice stays the same when they change. The other player in it is a typical club player.
 
 
 ## Filters

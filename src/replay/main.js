@@ -267,6 +267,11 @@ export function open(box, o) {
     ['run', 'Other player runs'],
     ['win', 'Wins the point'],
   ];
+  /* the coach asked again 100 times, each time with other assumptions about scatter, running and position */
+  const certain = ([same, lo, hi]) =>
+    `With other assumptions about how much your shots scatter, how fast people run and what a short ball costs, the coach kept this target in ${same} of 100 tries${
+      same < 50 ? ', so take the direction lightly' : ''
+    }. The depth it asked for lay between ${lo.toFixed(1)} and ${hi.toFixed(1)} m past the net in most of them.`;
   function coach() {
     const on = side.dataset.is === 'coach' && !side.hidden;
     if (!stage?.now && !on) return;
@@ -283,6 +288,7 @@ export function open(box, o) {
     stage.hint(h, a);
     const x = a && explain(a, stage.o.height),
       most = (o.coach?.most || []).slice(0, 6),
+      sure = x && o.coach?.sure?.[shot.n],
       line = (c, t, p) => `<section style="--c:${c}"><h3>${t}</h3><p>${esc(p)}</p></section>`,
       table = x && (x.table.played ? ['played', 'best'] : ['best']);
     side.innerHTML = `<div class="rp-coach" tabindex="-1"><h2>Shot ${int(shot.n)}</h2>${
@@ -293,10 +299,11 @@ export function open(box, o) {
         ([k, n]) => `<tr><th scope="row">${n}</th>${table.map(c => `<td>${esc(x.table[c][k])}</td>`).join('')}</tr>`,
       ).join('')}</tbody></table>
       <section><h3 class="plain">Why</h3><ul>${x.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul></section>
-      ${x.timing ? `<section><h3 class="plain">When to meet it</h3><p>${esc(x.timing)}</p></section>` : ''}`
+      ${x.timing ? `<section><h3 class="plain">When to meet it</h3><p>${esc(x.timing)}</p></section>` : ''}
+      ${sure ? `<section><h3 class="plain">How sure is this?</h3><p>${esc(certain(sure))}</p></section>` : ''}`
     }
       ${most.length ? `<section><h3 class="plain">Where you could gain most</h3><div class="rp-chips">${most.map(n => `<button type="button" data-n="${n}" aria-pressed="${n === shot.n}">Shot ${n}</button>`).join('')}</div></section>` : ''}
-      <p class="note">Advice from a model, not a measurement. It plays every choice ${MODEL.tries} times with the scatter of your own filmed shots and counts how often it goes in, how far the other player runs and where it leaves you.</p></div>`;
+      <p class="note">Advice from a model, not a measurement. It plays every choice ${MODEL.tries} times with the scatter it assumes for your shots and counts how often it goes in, how far the other player runs and where it leaves you.</p></div>`;
     wake();
   }
 

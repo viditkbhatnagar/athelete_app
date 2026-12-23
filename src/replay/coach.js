@@ -2,7 +2,7 @@
 // and counts: how often does it go in, how far does it make the other player run, and where does it leave him? The answer that wins most
 // points is set beside the one he played, with the reasons in figures.
 //
-// It is a model's advice, not a measurement. How much his shots scatter comes from his own filmed shots, how fast people run is that of a
+// It is a model's advice, not a measurement. How much his shots scatter and how fast people run are taken from what is usual for a
 // club player, and the ball flies by the same rules as in flight.js.
 import { COURT, netAt } from './flight.js';
 import { SIZE } from './rally.js';
@@ -17,7 +17,7 @@ const G = 9.81,
 
 /* what the model takes for granted */
 export const MODEL = {
-  aside: 3.0, // degrees his filmed shots scatter to either side
+  aside: 3.0, // degrees his shots scatter to either side
   up: 1.7, // degrees they scatter up and down
   pace: 0.055, // and how much their speed varies
   react: 0.3, // seconds before anyone starts to run
@@ -25,6 +25,7 @@ export const MODEL = {
   reach: 0.95, // metres an arm and a racket add
   kmh: { forehand: 79, backhand: 78 }, // the usual speed of his filmed strokes
   tries: 240,
+  depths: [4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5], // metres past the net; every drive is tried at each of them, so that depth is chosen and not taken for granted
   /* what a rally ball is worth to him once the other player has reached it: an even ball, and what is added or lost when he had to run for
      it, when it landed short, when it leaves himself out of place, and when it hangs in the air */
   worth: { even: 0.57, press: 0.26, short: 0.15, late: 0.13, slow: 0.13 },
@@ -139,7 +140,7 @@ export function strain({ p, came, run, time, rising = 0 }, height) {
 const total = s => s.height * s.run * s.pace;
 
 /* a stroke played over and over. `s`: {up, side, kmh, rpm}; foe: where the other player waits. Everything seen from his side */
-function worth(p, s, hard, foe, me, half) {
+function worth(p, s, hard, foe, me, part = 1) {
   const W = MODEL.worth;
   let ins = 0,
     net = 0,
@@ -151,7 +152,8 @@ function worth(p, s, hard, foe, me, half) {
     deep = 0;
   const X = [],
     Z = [];
-  for (const [a, b, c] of half ? TRIES.slice(0, MODEL.tries / 2) : TRIES) {
+  const n = Math.round(MODEL.tries / part);
+  for (const [a, b, c] of TRIES.slice(0, n)) {
     const up = s.up + a * MODEL.up * D * hard,
       side = s.side + b * MODEL.aside * D * hard,
       v = (s.kmh / 3.6) * (1 + c * MODEL.pace * hard),
@@ -186,7 +188,6 @@ function worth(p, s, hard, foe, me, half) {
     run += Math.max(0, o.meet ? Math.hypot(o.meet.x - foe.x, o.meet.z - foe.z) - MODEL.reach : 6);
     got++;
   }
-  const n = half ? MODEL.tries / 2 : MODEL.tries;
   const about = l => {
       const m = l.reduce((x, y) => x + y, 0) / (l.length || 1);
       return [m, Math.sqrt(l.reduce((x, y) => x + (y - m) ** 2, 0) / (l.length || 1))];
@@ -221,7 +222,7 @@ const AIMS = {
   };
 export const nameOf = o => {
   if (o.way === 'lob') return 'a deep lob';
-  const deep = o.aim === 'angle' ? '' : 'deep ',
+  const deep = o.aim !== 'angle' && o.deep > 8.2 ? 'deep ' : '',
     w = WAYS[o.way].word;
   return `${deep}${AIMS[o.aim]}${w ? ', ' + w : ''}`;
 };
@@ -235,13 +236,14 @@ function choices(p, kind, base, hard) {
     ['angle', across * 3.2, -5.6, ['drive']],
     ['cross', across * 2.2, -10.2, ['lob']],
   ])
-    for (const way of ways) {
-      if (aim === 'angle' && p[2] > 12.6) continue;
-      if (way === 'firm' && (hard.height > 1.12 || hard.run > 1.08)) continue; // not from the shoulder, the shoelaces or on the run
-      const w = WAYS[way],
-        s = launch(p, [x, z], base * w.pace * (aim === 'angle' ? 0.84 : 1), w.rpm, way === 'lob');
-      if (s) out.push({ aim, way, to: [x, z], ...s });
-    }
+    for (const way of ways)
+      for (const at of aim !== 'angle' && way !== 'lob' ? MODEL.depths.map(d => -d) : [z]) {
+        if (aim === 'angle' && p[2] > 12.6) continue;
+        if (way === 'firm' && (hard.height > 1.12 || hard.run > 1.08)) continue; // not from the shoulder, the shoelaces or on the run
+        const w = WAYS[way],
+          s = launch(p, [x, at], base * w.pace * (aim === 'angle' ? 0.84 : 1), w.rpm, way === 'lob');
+        if (s) out.push({ aim, way, to: [x, at], ...s });
+      }
   return out;
 }
 
@@ -286,9 +288,9 @@ export function advise(plan, k, at, { height = 1.83 } = {}) {
     now = { ...ballAt(T), p },
     hard = strain(now, height),
     me = spot(p),
-    test = o => ({
+    test = (o, part) => ({
       ...o,
-      ...worth(p, o, total(hard) * (o.way === 'firm' ? 1.3 : o.way === 'slice' ? 0.9 : o.way === 'high' ? 0.94 : 1), foe, me),
+      ...worth(p, o, total(hard) * (o.way === 'firm' ? 1.3 : o.way === 'slice' ? 0.9 : o.way === 'high' ? 0.94 : 1), foe, me, part),
     }),
     /* what he played */
     v0 = h.flight.path.length > 2 ? h.flight.path[1].map((v, i) => (v - h.flight.path[0][i]) / h.flight.dt) : [0, 5, -20],
@@ -308,7 +310,15 @@ export function advise(plan, k, at, { height = 1.83 } = {}) {
             way: 'drive',
             land: land ? [land[0], land[2]] : null,
           }),
-    all = choices(p, kind, base, hard).map(test);
+    /* first the best depth for each target and way, on a quarter of the tries; then those in full */
+    tried = choices(p, kind, base, hard).map(o => test(o, 4)),
+    all = Object.values(
+      tried.reduce((m, o) => {
+        const k = o.aim + o.way;
+        if (!m[k] || o.win > m[k].win) m[k] = o;
+        return m;
+      }, {}),
+    ).map(o => test(o));
   if (!all.length) return null;
   all.sort((a, b) => b.win - a.win);
   const best = all[0];
@@ -320,9 +330,9 @@ export function advise(plan, k, at, { height = 1.83 } = {}) {
           s = strain(b, height);
         if (s.speed > 3.7 || b.p[1] < 0.55 || b.p[1] > 1.4 || p[2] - b.p[2] > 3.2) return null;
         const o = launch(b.p, best.to, best.kmh, best.rpm, best.way === 'lob');
-        return o && { t, ...b, ...worth(b.p, o, total(s) * (t - bounce < 0.16 ? 1.25 : 1), foe, spot(b.p), true), hard: s };
+        return o && { t, ...b, ...worth(b.p, o, total(s) * (t - bounce < 0.16 ? 1.25 : 1), foe, spot(b.p), 2), hard: s };
       },
-      here = worth(p, best, total(hard), foe, me, true).win;
+      here = worth(p, best, total(hard), foe, me, 2).win;
     for (let t = Math.max(bounce + 0.1, T - 0.5); t < Math.min(T + 0.25, f.path.length * f.dt - 0.05); t += 0.04) {
       if (Math.abs(t - T) < 0.09) continue;
       const o = say(t);
@@ -341,6 +351,7 @@ export function advise(plan, k, at, { height = 1.83 } = {}) {
     played,
     best,
     all,
+    tried,
     when,
     gain: played ? best.win - played.win : null,
     bounce: bounce == null ? null : flip(f.hits[0].at),

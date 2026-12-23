@@ -3,6 +3,7 @@
 import { advise } from './coach.js';
 import { filmList, relive } from './film.js';
 import { Track } from './track.js';
+import SURE from './sure.json' with { type: 'json' };
 
 const mean = l => l.reduce((a, b) => a + b, 0) / (l.length || 1),
   r2 = v => Math.round(v * 100) / 100,
@@ -42,6 +43,8 @@ export function verdict() {
       band('Above the shoulder', 1.45, 9),
     ],
     early: { n: early.length, of: all.length, from: r2(mean(early.map(a => a.p[1]))), to: r2(mean(early.map(a => a.when.p[1]))) },
+    /* for each shot: in how many of 100 versions of the coach, each with other assumptions, the target stays the same, and between which depths most of them aim */
+    sure: SURE,
     most: judged
       .slice()
       .sort((a, b) => b.a.gain - a.a.gain)

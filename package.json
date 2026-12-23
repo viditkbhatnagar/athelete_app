@@ -1,6 +1,6 @@
 {
   "name": "athelete-app",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "A training and health dashboard that reads an Apple Health export in the browser and can keep itself up to date from an iPhone.",
   "scripts": {
